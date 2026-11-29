@@ -99,4 +99,10 @@ describe('dm tasks list --deal', () => {
     expect(printed).toContain('Resource not found. Verify the ID is correct.');
     expect(log.mock.calls.flat().join('\n')).not.toContain('No tasks found');
   });
+
+  it('refuses an empty deal id instead of listing every task', async () => {
+    await expect(run(['--deal', ''])).rejects.toMatchObject({ code: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(error.mock.calls.flat().join('\n')).toContain('--deal needs a deal id');
+  });
 });
