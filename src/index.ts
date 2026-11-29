@@ -1750,7 +1750,7 @@ tasksCmd
     `
 Examples:
   dm tasks list --json
-  dm tasks list --status open --assigned-to user_123
+  dm tasks list --status open --assigned-to 123
   dm tasks list --search "follow up" --per-page 50
   dm tasks list --deal 8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93 --status open`
   )
@@ -1807,7 +1807,7 @@ tasksCmd
     'after',
     `
 Examples:
-  dm tasks update task_abc123 --body '{"status":"completed"}' --json`
+  dm tasks update task_abc123 --body '{"is_completed":true}' --json`
   )
   .action(async (id, options) => {
     await tasksUpdate(id, options);
