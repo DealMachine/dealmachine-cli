@@ -1741,6 +1741,7 @@ tasksCmd
   .option('--status <status>', 'Filter by status: open, completed, all')
   .option('--search <term>', 'Search tasks by title')
   .option('--assigned-to <userId>', 'Filter by assigned user ID')
+  .option('--deal <id>', "Only this deal's tasks (deal UUID or numeric id). Needs Deals; otherwise not found")
   .option('-p, --page <n>', 'Page number')
   .option('--per-page <n>', 'Results per page')
   .option('--json', 'Output as JSON')
@@ -1750,13 +1751,15 @@ tasksCmd
 Examples:
   dm tasks list --json
   dm tasks list --status open --assigned-to user_123
-  dm tasks list --search "follow up" --per-page 50`
+  dm tasks list --search "follow up" --per-page 50
+  dm tasks list --deal 8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93 --status open`
   )
   .action(async (options) => {
     await tasksList({
       status: options.status,
       search: options.search,
       assignedToUserId: options.assignedTo,
+      dealId: options.deal,
       page: options.page,
       perPage: options.perPage,
       json: options.json,

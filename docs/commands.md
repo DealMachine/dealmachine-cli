@@ -27,6 +27,7 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [Lists](#lists-commands) -- `search`, `create`, `get`, `update`, `delete`, `build`, `import`, `items`, `add`, `remove`, `export`
   - [Driving](#driving-commands) -- `list`, `get`
   - [Mail campaigns](#mail-campaign-commands) -- `list`, `create`, `get`, `add-properties`, `estimate-add`, `pause`, `resume`, `end`
+  - [Tasks](#tasks-commands) -- `list`, `get`, `create`, `update`, `delete`
   - [Filters](#filters-commands) -- list available search filters
   - [Fields](#fields-commands) -- list available data fields
   - [Activity](#activity-commands) -- `search`, `get`
@@ -1093,6 +1094,32 @@ dm mail campaigns end camp_abc123
 `--recipient owner` mails the owner's mailing address; `--recipient resident` mails the current resident at the property address. Pieces going out today are charged when added; later pieces are charged as they go out. Auto-reload must be on when the campaign has more than one step, a step that repeats, or any delay.
 
 `add-properties` and `end` need `--yes` when run by an agent, a script, with `--json`, or without a terminal. Without it, `add-properties` prints the estimate (with `"confirmation_required": true` in `--json` output), adds nothing and exits with code 1; `end` stops with an error and exits with code 1. `end` refuses a draft, which has not started; cancel a draft with `delete <id>`. `delete <id>` cancels a campaign without a confirmation, gives the same result as `end` for a started campaign, and succeeds without changes for a campaign that has already ended.
+
+### Tasks Commands
+
+List, read, create, update and delete your team's tasks.
+
+```bash
+dm tasks list --status open --assigned-to 7
+dm tasks list --deal 8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93 --json
+dm tasks get task_abc123
+dm tasks create --body '{"title":"Call owner","opportunity_id":"8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93"}'
+dm tasks update task_abc123 --body '{"is_completed":true}'
+dm tasks delete task_abc123
+```
+
+`dm tasks list` options:
+
+| Option | Description |
+| --- | --- |
+| `--status <status>` | `open`, `completed` or `all` |
+| `--search <term>` | Tasks whose title contains this text |
+| `--assigned-to <userId>` | Tasks assigned to this user ID |
+| `--deal <id>` | Only this deal's tasks, by the deal's UUID or numeric id. Sent as `opportunity_id` |
+| `-p, --page <n>` | Page number |
+| `--per-page <n>` | Results per page |
+
+Tasks on deals need Deals. Without it, `dm tasks list` leaves deal tasks out, and `dm tasks list --deal <id>` prints `Error: Not found` and exits with code 1, the same answer as for a deal that does not exist.
 
 ### Filters Commands
 

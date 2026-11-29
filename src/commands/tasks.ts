@@ -23,6 +23,7 @@ export async function tasksList(options: {
   status?: string;
   search?: string;
   assignedToUserId?: string;
+  dealId?: string;
   page?: string;
   perPage?: string;
   json?: boolean;
@@ -33,6 +34,8 @@ export async function tasksList(options: {
       ...(options.status && { status: options.status }),
       ...(options.search && { search: options.search }),
       ...(options.assignedToUserId && { assigned_to_user_id: options.assignedToUserId }),
+      // One deal's tasks. The API answers not found when the deal is missing or the caller lacks Deals.
+      ...(options.dealId && { opportunity_id: options.dealId }),
       ...(options.page && { page: parseInt(options.page, 10) }),
       ...(options.perPage && { per_page: parseInt(options.perPage, 10) }),
     },
