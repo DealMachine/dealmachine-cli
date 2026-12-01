@@ -19,7 +19,7 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [Config](#config-commands) -- `config get`, `config set`, `config path`
   - [Account](#account-commands) -- `account`
   - [Usage](#usage-commands) -- `usage`
-  - [Properties](#properties-commands) -- `search`, `count`, `get`, `ids`, `export`
+  - [Properties](#properties-commands) -- `search`, `count`, `get`, `ids`, `export`, `mailing-address set`, `mailing-address remove`
   - [People](#people-commands) -- `search`, `count`, `get`, `ids`, `export`
   - [Enrich](#enrich-commands) -- `address`, `latlng`, `apn`, `email`, `phone`, `name`
   - [Comps](#comps-commands) -- comparable property analysis
@@ -503,6 +503,50 @@ dm properties ids -f ids.json --contact-audience none
 | `-f, --file <path>`             | Read request body from a JSON file                                                     |
 | `--contact-audience <audience>` | Include contacts: `owners`, `owners_and_family`, `renters`, `residents`, `all`, `none` |
 | `--json`                        | Output as JSON                                                                         |
+
+#### `dm properties mailing-address set <property_id>`
+
+Save the owner mailing address your team uses for a property. Mail and exports use it in place of the DealMachine owner mailing address while it is switched on and the owner has not changed. The address is checked with USPS and saved as USPS standardizes it. Adds no credits. Accounts without added owner mailing addresses get a not found error.
+
+```bash
+dm properties mailing-address set prop_12345 --address-line-1 "500 Oak Ave" --city Dallas --state TX --zip 75201
+dm properties mailing-address set prop_12345 --body '{"address_line_1": "500 Oak Ave", "city": "Dallas", "state": "TX", "zip": "75201"}'
+echo '{"address_line_1": "500 Oak Ave", "city": "Dallas", "state": "TX", "zip": "75201"}' | dm properties mailing-address set prop_12345
+dm properties mailing-address set prop_12345 --address-line-1 "500 Oak Ave" --city Dallas --state TX --zip 75201 --save-unvalidated
+```
+
+| Option                    | Description                                                                 |
+| ------------------------- | --------------------------------------------------------------------------- |
+| `--address-line-1 <text>` | Street address                                                              |
+| `--address-line-2 <text>` | Unit, suite or apartment                                                    |
+| `--city <city>`           | City                                                                        |
+| `--state <code>`          | Two-letter state code                                                       |
+| `--zip <zip>`             | Five-digit ZIP code, or ZIP+4 such as 12345-6789                            |
+| `--save-unvalidated`      | Save the address as entered when USPS cannot confirm it                     |
+| `--use-for-mail`          | Use this address for mail and exports in place of the DealMachine one       |
+| `--no-use-for-mail`       | Save it but keep mail and exports on the DealMachine address                |
+| `--body <json>`           | Request body as JSON string. Flags override its fields                      |
+| `-f, --file <path>`       | Read request body from a JSON file                                          |
+| `--dry-run`               | Print the address that would be saved and change nothing                    |
+| `--json`                  | Print the API response as JSON                                              |
+
+With flags and no `--body` or `-f`, the Command does not read stdin. Leave out both mail switches to keep the current setting.
+
+If a field is rejected (400), each one is listed as `field: reason`. If USPS cannot confirm the address (422) or cannot be reached (503), nothing is saved and the Command exits 1 with a hint: run the same Command again with `--save-unvalidated` to keep it as entered. A 403 means the account has no active plan or the API key's member lacks mail access.
+
+#### `dm properties mailing-address remove <property_id>`
+
+Remove your team's owner mailing address for a property. Mail and exports go back to the DealMachine owner mailing address. There is no confirmation prompt.
+
+```bash
+dm properties mailing-address remove prop_12345
+dm properties mailing-address remove prop_12345 --dry-run
+```
+
+| Option      | Description                                      |
+| ----------- | ------------------------------------------------ |
+| `--dry-run` | Say what would be removed and change nothing     |
+| `--json`    | Print the API response as JSON                   |
 
 #### `dm properties export`
 
