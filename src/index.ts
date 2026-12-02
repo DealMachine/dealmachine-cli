@@ -26,6 +26,7 @@ import {
   propertiesIds,
   propertiesExport,
   propertiesMailingAddressSet,
+  propertiesMailingAddressUseForMail,
   propertiesMailingAddressRemove,
 } from './commands/properties.js';
 import {
@@ -860,6 +861,25 @@ Mail and exports go back to the DealMachine owner mailing address.`
   )
   .action(async (propertyId, options) => {
     await propertiesMailingAddressRemove(propertyId, options);
+  });
+
+propertiesMailingAddressCmd
+  .command('use-for-mail <property_id> <setting>')
+  .description('Switch the saved owner mailing address on or off for mail and exports (on|off)')
+  .option('--dry-run', 'Preview the change without making it')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm properties mailing-address use-for-mail prop_12345 on
+  dm properties mailing-address use-for-mail prop_12345 off
+
+Only the switch changes. The address is not checked with USPS again and is not re-saved.
+Needs an address already added for the property.`
+  )
+  .action(async (propertyId, setting, options) => {
+    await propertiesMailingAddressUseForMail(propertyId, setting, options);
   });
 
 const propertiesExportCommand = propertiesCmd

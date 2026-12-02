@@ -19,7 +19,7 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [Config](#config-commands) -- `config get`, `config set`, `config path`
   - [Account](#account-commands) -- `account`
   - [Usage](#usage-commands) -- `usage`
-  - [Properties](#properties-commands) -- `search`, `count`, `get`, `ids`, `export`, `mailing-address set`, `mailing-address remove`
+  - [Properties](#properties-commands) -- `search`, `count`, `get`, `ids`, `export`, `mailing-address set`, `mailing-address use-for-mail`, `mailing-address remove`
   - [People](#people-commands) -- `search`, `count`, `get`, `ids`, `export`
   - [Enrich](#enrich-commands) -- `address`, `latlng`, `apn`, `email`, `phone`, `name`
   - [Comps](#comps-commands) -- comparable property analysis
@@ -533,6 +533,23 @@ dm properties mailing-address set prop_12345 --address-line-1 "500 Oak Ave" --ci
 With flags and no `--body` or `-f`, the Command does not read stdin. Leave out both mail switches to keep the current setting.
 
 If a field is rejected (400), each one is listed as `field: reason`. If USPS cannot confirm the address (422) or cannot be reached (503), nothing is saved and the Command exits 1 with a hint: run the same Command again with `--save-unvalidated` to keep it as entered. A 403 means the account has no active plan or the API key's member lacks mail access.
+
+#### `dm properties mailing-address use-for-mail <property_id> on|off`
+
+Switch your team's saved owner mailing address on or off for mail and exports, the same as the switch in the app. Only the switch changes: the address is not checked with USPS again and is not saved again. Adds no credits.
+
+```bash
+dm properties mailing-address use-for-mail prop_12345 on
+dm properties mailing-address use-for-mail prop_12345 off
+dm properties mailing-address use-for-mail prop_12345 off --dry-run
+```
+
+| Option      | Description                                                    |
+| ----------- | -------------------------------------------------------------- |
+| `--dry-run` | Print the request body that would be sent and change nothing   |
+| `--json`    | Print the API response (the saved address) as JSON             |
+
+Anything other than `on` or `off` is a usage error and sends no request. A 404 means the property has no added mailing address, or the account does not have added owner mailing addresses. A 403 means the account has no active plan or the API key's member lacks mail access.
 
 #### `dm properties mailing-address remove <property_id>`
 

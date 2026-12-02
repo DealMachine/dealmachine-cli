@@ -416,10 +416,6 @@ export async function propertiesExport(
 // Owner mailing address (APP-7831)
 // ============================================================================
 
-// TODO(APP-7831 R3): if switching the saved address on or off gets its own endpoint, add
-// `dm properties mailing-address use-for-mail on|off` here. Until then --use-for-mail and
-// --no-use-for-mail on `set` send is_preferred_for_mail with the address.
-
 export interface MailingAddressSetOptions {
   body?: string;
   file?: string;
@@ -547,6 +543,46 @@ export async function propertiesMailingAddressRemove(
     return;
   }
   console.log(chalk.green(`✓ Removed the owner mailing address for ${data.data.dm_property_id}`));
+  console.log();
+}
+
+export async function propertiesMailingAddressUseForMail(
+  id: string,
+  setting: string,
+  options: { dryRun?: boolean; json?: boolean }
+): Promise<void> {
+  if (setting !== 'on' && setting !== 'off') {
+    console.error(chalk.red(`Error: Say on or off, not "${setting}".`));
+    console.error(chalk.dim('Usage: dm properties mailing-address use-for-mail <property_id> on|off'));
+    process.exit(1);
+  }
+  const body = { is_preferred_for_mail: setting === 'on' };
+
+  if (options.dryRun) {
+    console.log(`Would switch the owner mailing address for ${id} ${setting} for mail and exports:`);
+    console.log(JSON.stringify(body, null, 2));
+    console.log('No changes made (--dry-run).');
+    return;
+  }
+
+  const spinner = createSpinner('Updating owner mailing address...').start();
+  const data = await apiRequest<{ data: OwnerMailingAddress }>(mailingAddressPath(id), {
+    method: 'PATCH',
+    body,
+  });
+  spinner.stop();
+
+  if (options.json) {
+    printJson(data);
+    return;
+  }
+  console.log(
+    chalk.green(
+      data.data.is_preferred_for_mail
+        ? `✓ Mail and exports use this address for ${id}`
+        : `✓ Mail and exports no longer use this address for ${id}`
+    )
+  );
   console.log();
 }
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   propertiesMailingAddressRemove,
+  propertiesMailingAddressUseForMail,
   propertiesMailingAddressSet,
 } from '../../src/commands/properties.js';
 
@@ -319,5 +320,100 @@ describe('dm properties mailing-address remove', () => {
     );
 
     await expect(propertiesMailingAddressRemove('prop_123', {})).rejects.toMatchObject({ code: 1 });
+  });
+});
+
+describe('dm properties mailing-address use-for-mail', () => {
+  const path = 'https://api.test/v1/properties/prop_123/owner-mailing-address';
+
+  it('sends PATCH with is_preferred_for_mail true for on', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, saved));
+
+    await propertiesMailingAddressUseForMail('prop_123', 'on', {});
+
+    const request = lastRequest();
+    expect(request.url).toBe(path);
+    expect(request.method).toBe('PATCH');
+    expect(request.body).toEqual({ is_preferred_for_mail: true });
+  });
+
+  it('sends PATCH with is_preferred_for_mail false for off', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, saved));
+
+    await propertiesMailingAddressUseForMail('prop_123', 'off', {});
+
+    expect(lastRequest().method).toBe('PATCH');
+    expect(lastRequest().body).toEqual({ is_preferred_for_mail: false });
+  });
+
+  it.each(['yes', 'true', 'ON', '', 'maybe'])(
+    'is a usage error with no request for %j',
+    async (value) => {
+      await expect(propertiesMailingAddressUseForMail('prop_123', value, {})).rejects.toMatchObject({
+        code: 1,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(printed(error)).toContain('on or off');
+    }
+  );
+
+  it('prints the API message and exits 1 on a 404', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(404, {
+        error: { code: 'not_found', message: 'This property has no added mailing address' },
+      })
+    );
+
+    await expect(propertiesMailingAddressUseForMail('prop_123', 'on', {})).rejects.toMatchObject({
+      code: 1,
+    });
+
+    expect(printed(error)).toContain('This property has no added mailing address');
+  });
+
+  it('prints the rejected field on a 400', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(400, {
+        error: {
+          code: 'validation_error',
+          message: 'Validation failed',
+          details: {
+            issues: [{ path: 'is_preferred_for_mail', message: 'Expected boolean' }],
+          },
+        },
+      })
+    );
+
+    await expect(propertiesMailingAddressUseForMail('prop_123', 'on', {})).rejects.toMatchObject({
+      code: 1,
+    });
+
+    expect(printed(error)).toContain('is_preferred_for_mail: Expected boolean');
+  });
+
+  it('prints the raw response with --json', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, saved));
+
+    await propertiesMailingAddressUseForMail('prop_123', 'on', { json: true });
+
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(saved);
+  });
+
+  it('sends nothing with --dry-run and prints the body', async () => {
+    await propertiesMailingAddressUseForMail('prop_123', 'off', { dryRun: true });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    const out = printed(log);
+    expect(out).toContain('"is_preferred_for_mail": false');
+    expect(out).toContain('No changes made (--dry-run).');
+  });
+
+  it('prints a plain summary of the new setting', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, saved));
+
+    await propertiesMailingAddressUseForMail('prop_123', 'on', {});
+
+    expect(printed(log)).toContain('Mail and exports use this address');
   });
 });
