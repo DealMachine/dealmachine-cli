@@ -23,9 +23,11 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [People](#people-commands) -- `search`, `count`, `get`, `ids`, `export`
   - [Enrich](#enrich-commands) -- `address`, `latlng`, `apn`, `email`, `phone`, `name`
   - [Comps](#comps-commands) -- comparable property analysis
+  - [Saved Searches](#saved-searches-commands) -- `list`, `get`, `rename`, `pin`, `unpin`, `share`, `unshare`, `duplicate`, `remove`, and `--saved-search` on search, count, export and list builds
   - [Lists](#lists-commands) -- `search`, `create`, `get`, `update`, `delete`, `build`, `import`, `items`, `add`, `remove`, `export`
   - [Driving](#driving-commands) -- `list`, `get`
   - [Mail campaigns](#mail-campaign-commands) -- `list`, `create`, `get`, `add-properties`, `estimate-add`, `pause`, `resume`, `end`
+  - [Tasks](#tasks-commands) -- `list`, `get`, `create`, `update`, `delete`
   - [Filters](#filters-commands) -- list available search filters
   - [Fields](#fields-commands) -- list available data fields
   - [Activity](#activity-commands) -- `search`, `get`
@@ -110,25 +112,38 @@ dm login --key dm_sk_live_abc123...
 
 The key is verified against `GET /v1/account` before being stored. If verification fails, the CLI exits with a non-zero code.
 
+A key passed with `--key` replaces the saved sign-in for that environment, so you do not need `dm logout` first. Without `--key`, `dm login` checks the saved key and starts a new sign-in when the API no longer accepts it (expired or revoked).
+
 If you do not have an API key yet, use `dm signup <email> --login` or `dm login`. Counts and estimates work before payment. Public plan checkout only accepts self-serve Basic and Pro prices from the shared plan catalog and is capped at 60,000 monthly data credits.
 
-### Switching Environments
+### Signing In to Several Environments
 
-If you are already logged in, you can switch the target API environment without logging out:
+The CLI keeps one sign-in per environment. Signing in to one environment keeps your sign-ins to the others:
 
 ```bash
-dm login --env local       # Switch to http://localhost:3001/v1
-dm login --env staging     # Switch to https://api-staging.v2.dealmachine.com/v1
-dm login --env production  # Switch to https://api.v2.dealmachine.com/v1
+dm login --env staging      # Sign in to https://api-staging.v2.dealmachine.com/v1
+dm login --env production   # Sign in to https://api.v2.dealmachine.com/v1, staging stays signed in
+dm login --env staging      # Already signed in: make staging the one commands use
 ```
+
+Any Command can choose its environment for one run with `--env` or `DM_ENV`. Without either, Commands use the environment you signed in to or chose most recently. If you only have one sign-in, Commands always use it, so you never need `--env`.
+
+```bash
+dm whoami --env staging     # Uses your staging sign-in
+dm account --env production # Uses your production sign-in
+```
+
+A Command for an environment you have not signed in to stops before calling the API and tells you to run `dm login --env <environment>`.
 
 ### Logout
 
 ```bash
-dm logout
+dm logout                   # Sign out of the environment Commands use now
+dm logout --env staging     # Sign out of staging, keep the others
+dm logout --all             # Sign out of every environment
 ```
 
-Removes the config file at `~/.dealmachine/config.json`.
+When you sign out and exactly one sign-in is left, Commands use it.
 
 ---
 
@@ -138,16 +153,26 @@ Credentials are stored at `~/.dealmachine/config.json` with file permissions `06
 
 ### Config File Schema
 
+Each environment's API key is kept in the macOS keychain, Windows DPAPI or an encrypted file next to the config, never in the config file itself. The file names where each environment's key is stored. The current environment's sign-in is also kept at the top level, so older CLI versions keep working with it:
+
 ```json
 {
-  "apiKey": "dm_sk_live_...",
+  "configVersion": 3,
   "keyId": "key_abc123",
   "organizationId": 42,
   "organizationName": "Acme Corp",
   "organizationSlug": "acme-corp",
-  "apiEnvironment": "production"
+  "apiEnvironment": "production",
+  "currentEnvironment": "production",
+  "credentialStore": "macos-keychain",
+  "profiles": {
+    "production": { "keyId": "key_abc123", "organizationId": 42, "credentialStore": "macos-keychain" },
+    "staging": { "keyId": "key_def456", "organizationId": 42, "credentialStore": "macos-keychain" }
+  }
 }
 ```
+
+A config file from an earlier version is read as one sign-in for its saved `apiEnvironment`, or production when it has none. Nobody signs in again after updating.
 
 ### Environment Variables
 
@@ -158,7 +183,7 @@ The CLI checks these environment variables for API URL resolution (in priority o
 | `DM_API_URL` / `DEALMACHINE_API_URL` | Direct URL override | `http://localhost:3001/v1`          |
 | `DM_ENV` / `DEALMACHINE_ENVIRONMENT` | Environment name    | `local`, `staging`, or `production` |
 
-If none are set, the CLI falls back to the `apiEnvironment` field in the config file, then defaults to `production`.
+`--env` on a Command sets `DM_ENV` for that run. `DM_ENV` also chooses which saved sign-in a Command uses. If neither is set, the CLI uses the environment you signed in to or chose most recently, then your only sign-in, then `production`.
 
 ### API Environments
 
@@ -268,21 +293,23 @@ Authenticate with your DealMachine account.
 dm login                            # Device auth flow (opens browser)
 dm login --no-browser               # Device auth, manual code entry
 dm login --key dm_sk_live_abc123    # Direct API key
-dm login --env local                # Target local API
+dm login --env local                # Sign in to the local API, keeping other sign-ins
 ```
 
-| Option                | Description                                          |
-| --------------------- | ---------------------------------------------------- |
-| `--no-browser`        | Do not automatically open the browser                |
-| `--key <api-key>`     | Login directly with an API key (skips browser)       |
-| `--env <environment>` | API environment: `local`, `staging`, or `production` |
+| Option                | Description                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| `--no-browser`        | Do not automatically open the browser                                                             |
+| `--key <api-key>`     | Login directly with an API key (skips browser)                                                    |
+| `--env <environment>` | Sign in to `local`, `staging`, or `production`. If already signed in there, Commands switch to it |
 
 #### `dm logout`
 
-Remove stored credentials.
+Remove stored credentials for one environment, or all of them.
 
 ```bash
-dm logout
+dm logout                   # The environment Commands use now
+dm logout --env staging     # Staging only
+dm logout --all             # Every environment
 ```
 
 #### `dm whoami`
@@ -316,7 +343,7 @@ Available keys: `organizationName`, `organizationSlug`, `organizationId`, `apiEn
 
 #### `dm config set <key> <value>`
 
-Set a configuration value. Only `apiEnvironment` is editable.
+Set a configuration value. Only `apiEnvironment` is editable. Setting it chooses which saved sign-in Commands use; it never moves a key between environments.
 
 ```bash
 dm config set apiEnvironment local
@@ -420,6 +447,7 @@ dm properties search --include-lists 123,456 --exclude-previously-exported --bod
 | `--include-lists <ids>`           | Comma-separated list IDs to include                                           |
 | `--exclude-lists <ids>`           | Comma-separated list IDs to exclude                                           |
 | `--exclude-previously-exported`   | Exclude records already exported by your organization                         |
+| `--saved-search <id>`             | Run a saved search in place of filters and locations                          |
 | `--bigquery-data-environment <n>` | Query Builder data environment (`1` production, `2` staging, `3` development) |
 | `--json`                          | Output as JSON                                                                |
 
@@ -430,6 +458,7 @@ Count properties matching filters without consuming credits.
 ```bash
 dm properties count --body '{"locations": [{"type": "state", "code": "TX"}]}'
 dm properties count -f filters.json --json
+dm properties count --saved-search <id>
 ```
 
 #### `dm properties get <id>`
@@ -484,6 +513,7 @@ dm properties export -f search.json
 dm properties export -f search.json --require-phone --scrub-dnc
 dm properties export --body '{"locations": [...]}' --mobile-only --json
 dm properties export --body '{"locations": [...], "fields": ["estimated_value", "tags"]}'
+dm properties export -f search.json --address-format parsed --person-address parsed --phone-match-confidence
 ```
 
 Add `tags` to `fields` for a column listing every tag your team applied to each row's property, joined with `; ` (blank when untagged, no credits). To search by tag, use the `tags` filter: `{"filter_id": "tags", "operator": "contains_any", "value": ["Vacant"]}`.
@@ -492,12 +522,19 @@ Add `tags` to `fields` for a column listing every tag your team applied to each 
 | ------------------- | ----------------------------------------------------------- |
 | `--body <json>`     | Request body as JSON string                                 |
 | `-f, --file <path>` | Read request body from a JSON file                          |
+| `--saved-search <id>` | Export a saved search in place of filters and locations |
 | `--require-phone`   | Only include records where the contact has a phone number   |
 | `--require-email`   | Only include records where the contact has an email address |
 | `--mobile-only`     | Only include wireless phone numbers                         |
 | `--landline-only`   | Only include landline phone numbers                         |
 | `--scrub-dnc`       | Exclude contacts on the Do Not Call registry                |
 | `--active-phones-only` | Exclude phone numbers with inactive or unknown reported activity |
+| `--address-format <full\|parsed>` | Property address as one column (default) or as street, city, state, ZIP and county columns |
+| `--person-address <full\|parsed>` | Add each contact's home address as one column or in parts |
+| `--phone-activity` | Add is_phone_1_active to is_phone_3_active (Yes or No) |
+| `--phone-match-confidence` | Add each phone's match confidence, 0 to 100 (contact rows) |
+| `--email-match-confidence` | Add each email's match confidence, 0 to 100 (contact rows) |
+| `--email-verification-status` | Add each email's verification status (contact rows) |
 | `--json`            | Output as JSON                                              |
 
 ---
@@ -523,7 +560,10 @@ Count people matching filters without consuming credits.
 
 ```bash
 dm people count -f filters.json
+dm people count --saved-search <id>
 ```
+
+`dm people search`, `count` and `export` take `--saved-search <id>` for a saved people search. See [Run a saved search](#run-a-saved-search).
 
 #### `dm people get <id>`
 
@@ -565,7 +605,7 @@ dm people export -f search.json --require-email
 dm people export -f search.json --mobile-only --scrub-dnc --json
 ```
 
-Contact filter options are the same as `dm properties export`.
+Contact filter and column options are the same as `dm properties export`, except `--person-address`: on a people export, `--address-format parsed` already splits the person address.
 
 ---
 
@@ -742,6 +782,115 @@ Both bounds are inclusive whole years from 1 through 9999. Either bound can stan
 
 ---
 
+### Saved Searches Commands
+
+A saved search is a search someone saved in the app: its filters, locations and lists under a name. These Commands find and manage the ones you can see, which are your own and the ones shared with your team. To run one, pass its ID with `--saved-search <id>` to a Command that takes filters (see [Run a saved search](#run-a-saved-search)).
+
+Only the person who saved a search can rename, pin, share, duplicate or remove it. That person or a workspace admin can stop sharing it. An API key that is not tied to a person reads the searches shared with the team and cannot change any. A search you cannot see is reported as not found.
+
+#### `dm saved-searches list`
+
+List your saved searches and the ones shared with your team, most recently changed first. Alias: `ls`.
+
+```bash
+dm saved-searches list
+dm saved-searches list --search "austin" --kind properties
+dm saved-searches list --pinned --json
+dm saved-searches list --shared --page 2 --per-page 50
+dm saved-searches list --include-filters --json
+```
+
+| Option              | Description                                                             |
+| ------------------- | ----------------------------------------------------------------------- |
+| `--search <term>`   | Search saved searches by name                                           |
+| `--kind <kind>`     | `properties`, `people` or `companies`                                   |
+| `--pinned`          | Only searches you pinned                                                |
+| `--no-pinned`       | Only searches you have not pinned                                       |
+| `--shared`          | Only searches shared with your team                                     |
+| `--no-shared`       | Only your own searches that are not shared                              |
+| `--include-filters` | Include each search's filters and locations (one more read per search)  |
+| `-p, --page <n>`    | Page number                                                             |
+| `--per-page <n>`    | Results per page (default 25, max 100)                                  |
+| `--json`            | Output as JSON                                                          |
+
+With `--json` each search has `saved_search_id`, `name`, `kind`, `pinned`, `shared`, `is_owner`, `shared_by`, `result_count`, `created_at`, `updated_at` and `app_path`, and the response has `pagination` with `page`, `per_page`, `total` and `has_more`.
+
+#### `dm saved-searches get <id>`
+
+Show one saved search with what it holds.
+
+```bash
+dm saved-searches get <id>
+dm saved-searches get <id> --json
+```
+
+With `--json` the search also has `filters`, `filter_groups`, `locations`, `include_lists`, `exclude_lists` and `exclude_previously_exported`, in the shape `dm properties search` takes, so you can change them and send them yourself. A part of the search the API cannot run is listed under `unsupported` with a reason, and `complete` is then `false`: that search cannot be used with `--saved-search` until it is changed in the app.
+
+#### `dm saved-searches rename <id> <name>`
+
+Rename a saved search. The name is 1 to 255 characters.
+
+```bash
+dm saved-searches rename <id> "Austin absentee owners"
+```
+
+#### `dm saved-searches pin <id>` and `unpin <id>`
+
+Pin a saved search in your history, or unpin it.
+
+```bash
+dm saved-searches pin <id>
+dm saved-searches unpin <id>
+```
+
+#### `dm saved-searches share <id>` and `unshare <id>`
+
+Share a saved search with your team, or stop sharing it.
+
+```bash
+dm saved-searches share <id>
+dm saved-searches unshare <id>
+```
+
+#### `dm saved-searches duplicate <id>`
+
+Copy a saved search into a new private, unpinned one named `<name> (copy)`.
+
+```bash
+dm saved-searches duplicate <id>
+```
+
+#### `dm saved-searches remove <id>`
+
+Remove a saved search from your history. Nothing is deleted: the search still opens by its link, and one shared with your team stays shared until you run `dm saved-searches unshare <id>`.
+
+```bash
+dm saved-searches remove <id>
+dm saved-searches remove <id> --dry-run
+```
+
+#### Run a saved search
+
+`--saved-search <id>` runs a saved search in place of filters and locations. It works on eight Commands:
+
+```bash
+dm properties count --saved-search <id>
+dm properties search --saved-search <id> --estimate-cost
+dm properties export --saved-search <id> --require-phone
+dm people count --saved-search <id>
+dm people search --saved-search <id> --estimate-cost
+dm people export --saved-search <id>
+dm lists create --name "Absentee owners" --saved-search <id>
+dm lists build <listId> --saved-search <id>
+```
+
+- No `--body` or `-f` is needed. You may still pass one for output options such as `fields` or `pagination`.
+- Use a saved search or your own criteria, not both. `--saved-search` with filters, filter groups, locations, record IDs, `--include-lists`, `--exclude-lists` or `--exclude-previously-exported` is refused before any request. So is anything piped to the Command: without `--saved-search` piped JSON is the request, so with it the CLI refuses piped input instead of dropping it. To change what a saved search finds, read it with `dm saved-searches get <id> --json` and send its filters and locations yourself.
+- The search has to be of the Command's kind: a people search runs on `dm people` Commands and a property search on `dm properties` Commands. A list made with `dm lists create --saved-search` takes the search's kind, so `--source-type` is not needed.
+- Credits, estimates and export limits are the same as for the same filters and locations sent directly.
+- A list build takes a saved search made of filters and locations. One that also uses filter groups, lists or an export history rule is refused with what it uses named.
+- The API says in its answer which saved search it used. If an answer does not, the API is one from before saved searches: the Command exits with an error and does not show that answer as a result. For `dm lists create` it also names the empty list that API made and how to delete it.
+
 ### Lists Commands
 
 #### `dm lists search`
@@ -775,6 +924,9 @@ dm lists create --name "Hot Leads" --source-type properties --ids 123,456,789
 
 # With search filters for a list build
 dm lists create --name "TX SFR" -f search-filters.json
+
+# Filled from a saved search
+dm lists create --name "Absentee owners" --saved-search <id>
 ```
 
 | Option                 | Description                                          |
@@ -784,6 +936,7 @@ dm lists create --name "TX SFR" -f search-filters.json
 | `--ids <csv>`          | Comma-separated record IDs to pre-populate (max 250) |
 | `--body <json>`        | Request body as JSON (filters/locations)             |
 | `-f, --file <path>`    | Read request body from a JSON file                   |
+| `--saved-search <id>`  | Fill the list from a saved search                    |
 
 #### `dm lists get <id>`
 
@@ -815,7 +968,10 @@ Build a list from search filters. This is an asynchronous operation -- poll with
 
 ```bash
 dm lists build list_abc123 -f search-filters.json
+dm lists build list_abc123 --saved-search <id>
 ```
+
+`--saved-search <id>` builds from a saved search in place of filters and locations. See [Run a saved search](#run-a-saved-search).
 
 #### `dm lists import <id>`
 
@@ -888,7 +1044,7 @@ dm prospects list --source-group d4d --added-by 7 --added-after 2026-10-01
 
 Drive history is read-only. Use `dm prospects` for lifecycle, notes, and tags on linked Prospects.
 
-`dm prospects list` also filters by how and when a Prospect was added:
+`dm prospects list` also filters by how and when a Prospect was added, its status and its mail:
 
 | Option | Description |
 | --- | --- |
@@ -897,6 +1053,17 @@ Drive history is read-only. Use `dm prospects` for lifecycle, notes, and tags on
 | `--added-after <date>` | Added on or after this ISO date or date-time. A date means midnight UTC |
 | `--added-before <date>` | Added before this ISO date or date-time (not inclusive) |
 | `--status <statuses>` | Comma-separated: `hot`, `warm`, `cold`, `follow_up`, `do_not_contact`, `none` |
+| `--mail-returned` | Only Prospects that had a postcard returned to sender |
+| `--mail-activity <state>` | `never` (no postcard ever went out), `active` (being mailed now: in a running campaign with a postcard on its way or scheduled; paused campaigns and failed postcards do not count) or `idle` (nothing scheduled, including Prospects mailed before) |
+| `--mailed-more-than <n>` | Only Prospects mailed more than this many times, 0 to 999. A postcard counts once it went out: sent, in transit, delivered or returned |
+| `--mailed-fewer-than <n>` | Only Prospects mailed fewer than this many times, 1 to 999. Never mailed counts as 0 |
+
+These match the Mail filter on the Prospects page in the app:
+
+```bash
+dm prospects list --mail-activity never
+dm prospects list --mail-returned --mailed-more-than 2 --mailed-fewer-than 6
+```
 
 Property and person records from `dm properties` and `dm people` include `is_prospect`, `prospect_source`, `prospect_added_by` and `prospect_added_at`.
 
@@ -927,6 +1094,32 @@ dm mail campaigns end camp_abc123
 `--recipient owner` mails the owner's mailing address; `--recipient resident` mails the current resident at the property address. Pieces going out today are charged when added; later pieces are charged as they go out. Auto-reload must be on when the campaign has more than one step, a step that repeats, or any delay.
 
 `add-properties` and `end` need `--yes` when run by an agent, a script, with `--json`, or without a terminal. Without it, `add-properties` prints the estimate (with `"confirmation_required": true` in `--json` output), adds nothing and exits with code 1; `end` stops with an error and exits with code 1. `end` refuses a draft, which has not started; cancel a draft with `delete <id>`. `delete <id>` cancels a campaign without a confirmation, gives the same result as `end` for a started campaign, and succeeds without changes for a campaign that has already ended.
+
+### Tasks Commands
+
+List, read, create, update and delete your team's tasks.
+
+```bash
+dm tasks list --status open --assigned-to 7
+dm tasks list --deal 8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93 --json
+dm tasks get task_abc123
+dm tasks create --body '{"title":"Call owner","opportunity_id":"8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93"}'
+dm tasks update task_abc123 --body '{"is_completed":true}'
+dm tasks delete task_abc123
+```
+
+`dm tasks list` options:
+
+| Option | Description |
+| --- | --- |
+| `--status <status>` | `open`, `completed` or `all` |
+| `--search <term>` | Tasks whose title contains this text |
+| `--assigned-to <userId>` | Tasks assigned to this user ID |
+| `--deal <id>` | Only this deal's tasks, by the deal's UUID or numeric id. Sent as `opportunity_id` |
+| `-p, --page <n>` | Page number |
+| `--per-page <n>` | Results per page |
+
+Tasks on deals need Deals. Without it, `dm tasks list` leaves deal tasks out, and `dm tasks list --deal <id>` prints `Error: Not found` and exits with code 1, the same answer as for a deal that does not exist.
 
 ### Filters Commands
 
@@ -1175,6 +1368,7 @@ dealmachine-cli/
       enrich.ts               # dm enrich    -- address, latlng, apn, email, phone, name
       comps.ts                # dm comps     -- comparable properties
       lists.ts                # dm lists     -- full CRUD + build, import, export
+      savedSearches.ts        # dm saved-searches -- list, get, rename, pin, share, duplicate, remove
       filters.ts              # dm filters   -- list available filters
       fields.ts               # dm fields    -- list available fields
       activity.ts             # dm activity  -- search, get
@@ -1350,6 +1544,23 @@ node dist/index.js mycommand --json
 The **Playbook** at `packages/playbooks/playbook/` uses `dm` commands to execute property intelligence workflows. The CLI is the primary interface through which the Playbook interacts with DealMachine data. Agents can load the bundled Playbook directly with `dm agents playbook`.
 
 Both `dm properties export` and `dm people export` accept `--active-phones-only`. It combines with existing phone-type and Do Not Call controls.
+
+## End mail for one prospect
+
+Stop every campaign from mailing one prospect, without archiving it:
+
+```bash
+dm prospects end-mail prospect_8812
+dm prospects end-mail prospect_8812 --yes --json
+```
+
+Uses `POST /v1/prospects/{id}/mail/end`. Unsent pieces and scheduled sends for
+the prospect are cancelled and it is removed from each campaign it is in; those
+campaigns carry on for their other prospects. Mail already printed still
+delivers. The prospect keeps its lifecycle, status and tags. The summary counts
+the campaigns it left and the pieces and scheduled sends cancelled. A prospect
+with no mail answers with zeros, so the Command is safe to repeat. Agents,
+scripts and `--json` need `--yes`.
 
 ## Bulk prospect lifecycle
 

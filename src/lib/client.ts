@@ -3,7 +3,7 @@
  */
 
 import chalk from 'chalk';
-import { readConfig, type ApiEnvironment } from './config.js';
+import { loginCommand, notSignedInMessage, readConfig, type ApiEnvironment } from './config.js';
 import { CLI_USER_AGENT } from '../version.js';
 
 const API_URLS: Record<ApiEnvironment, string> = {
@@ -42,10 +42,16 @@ export function getApiBaseUrl(): string {
 export function getApiKey(): string {
   const config = readConfig();
   if (!config?.apiKey) {
-    console.error(chalk.red('Not logged in. Run `dm login` first.'));
+    console.error(chalk.red(notSignedInMessage()));
     process.exit(1);
   }
   return config.apiKey;
+}
+
+/** A Command's own words for a refusal, in place of the API's message and the usual hint. */
+export interface ApiErrorDescription {
+  message: string;
+  hints?: string[];
 }
 
 export async function apiRequest<T>(
@@ -54,6 +60,11 @@ export async function apiRequest<T>(
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
     body?: Record<string, unknown>;
     query?: Record<string, string | number | boolean | undefined>;
+    /**
+     * Lets a Command say what a refusal means when the API's own words would mislead. Return
+     * nothing to keep the usual message and hints.
+     */
+    describeError?: (status: number, error: ApiError) => ApiErrorDescription | undefined;
   } = {}
 ): Promise<T> {
   const { method = 'GET', body, query } = options;
@@ -88,6 +99,13 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const error = (await response.json().catch(() => ({}))) as ApiError;
+    const described = options.describeError?.(response.status, error);
+    if (described) {
+      console.error(chalk.red(`Error: ${described.message}`));
+      console.error(chalk.dim(`  ${method} ${path} -> ${response.status}`));
+      for (const hint of described.hints ?? []) console.error(chalk.dim(`  ${hint}`));
+      process.exit(1);
+    }
     const message = error.error?.message || `Request failed with status ${response.status}`;
     const code = error.error?.code ? ` [${error.error.code}]` : '';
     console.error(chalk.red(`Error: ${message}${code}`));
@@ -103,7 +121,7 @@ export async function apiRequest<T>(
       }
     }
     if (response.status === 401) {
-      console.error(chalk.dim('  Run `dm login` to re-authenticate.'));
+      console.error(chalk.dim(`  Run \`dm logout && ${loginCommand()}\` to sign in again.`));
     } else if (error.error?.code === 'subscription_required') {
       console.error(chalk.dim('  Free counts and cost estimates remain available. Run dm plans to see options.'));
       console.error(chalk.dim('  Review with dm checkout --price-id <id>; add --yes only after customer approval.'));

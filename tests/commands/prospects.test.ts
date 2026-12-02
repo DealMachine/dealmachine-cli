@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { prospectsList, prospectsArchive, prospectsReactivate, prospectsGet } from '../../src/commands/prospects.js';
+import { prospectsList, prospectsArchive, prospectsReactivate, prospectsGet, prospectsEndMail } from '../../src/commands/prospects.js';
 
 vi.mock('../../src/lib/config.js', () => ({
   readConfig: () => ({ apiKey: 'fixture-only', apiEnvironment: 'staging' }),
@@ -110,6 +110,59 @@ describe('dm prospects archive', () => {
   });
 });
 
+describe('dm prospects end-mail', () => {
+  const ended = { data: { recipients_removed: 2, pieces_cancelled: 1, scheduled_sends_cancelled: 3, campaigns_ended: ['camp_9'] } };
+
+  it('posts to the prospect\'s end-mail Endpoint and says what was stopped', async () => {
+    fetchMock.mockResolvedValue(jsonResponse(200, ended));
+
+    await prospectsEndMail('prospect_8812', { yes: true });
+
+    const request = lastRequest();
+    expect(request.url).toMatch(/\/prospects\/prospect_8812\/mail\/end$/);
+    expect(request.method).toBe('POST');
+    const printed = log.mock.calls.join(' ');
+    expect(printed).toContain('Removed from 2 campaign(s)');
+    expect(printed).toContain('Cancelled 1 unsent piece(s) and 3 scheduled send(s)');
+    expect(printed).toContain('1 campaign(s) ended');
+  });
+
+  it('says so when the prospect had no mail', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { data: { recipients_removed: 0, pieces_cancelled: 0, scheduled_sends_cancelled: 0, campaigns_ended: [] } })
+    );
+
+    await prospectsEndMail('prospect_8812', { yes: true });
+
+    expect(log.mock.calls.join(' ')).toContain('had no mail to end');
+  });
+
+  it('refuses for an agent or script without --yes, and cancels nothing', async () => {
+    try {
+      await prospectsEndMail('prospect_8812', { json: true });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(process.exitCode).toBe(1);
+      expect(error.mock.calls.join(' ')).toContain('with --yes');
+    } finally {
+      process.exitCode = 0;
+    }
+  });
+
+  it('still reports what a repeat run stopped when no campaign was left to leave', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { data: { recipients_removed: 0, pieces_cancelled: 2, scheduled_sends_cancelled: 0, campaigns_ended: [] } })
+    );
+
+    await prospectsEndMail('prospect 88/12', { yes: true });
+
+    expect(lastRequest().url).toMatch(/\/prospects\/prospect%2088%2F12\/mail\/end$/);
+    const printed = log.mock.calls.join(' ');
+    expect(printed).not.toContain('had no mail to end');
+    expect(printed).toContain('Cancelled 2 unsent piece(s)');
+  });
+});
+
 describe('dm prospects reactivate', () => {
   it('restores many records with --ids', async () => {
     fetchMock.mockResolvedValue(
@@ -186,6 +239,46 @@ describe('dm prospects list attribution filters', () => {
       added_before: '2026-10-15T12:00:00Z',
       status: 'hot,none',
     });
+  });
+});
+
+
+// APP-22808: the same Mail filter as the web Prospects page, sent as the API's query values.
+describe('dm prospects list mail filters', () => {
+  // A fresh program each time: Commander keeps parsed option values between runs.
+  async function listWith(args: string[]) {
+    vi.resetModules();
+    const { program } = await import('../../src/index.js');
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, {
+        data: [],
+        pagination: { page: 1, per_page: 25, total: 0, has_more: false },
+      })
+    );
+    await program.parseAsync(['node', 'dm', 'prospects', 'list', ...args, '--json']);
+    const [url] = fetchMock.mock.calls.at(-1) as [string, RequestInit];
+    return Object.fromEntries(new URL(url).searchParams);
+  }
+
+  it('sends returned to sender, mailing state and times mailed', async () => {
+    expect(
+      await listWith([
+        '--mail-returned',
+        '--mail-activity', 'idle',
+        '--mailed-more-than', '0',
+        '--mailed-fewer-than', '4',
+      ])
+    ).toEqual({
+      mail_returned: 'true',
+      mail_activity: 'idle',
+      mailed_more_than: '0',
+      mailed_fewer_than: '4',
+    });
+  });
+
+  it('sends only the mail values that were given', async () => {
+    const params = await listWith(['--mail-activity', 'never']);
+    expect(params).toEqual({ mail_activity: 'never' });
   });
 });
 

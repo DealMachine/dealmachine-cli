@@ -23,16 +23,24 @@ export async function tasksList(options: {
   status?: string;
   search?: string;
   assignedToUserId?: string;
+  dealId?: string;
   page?: string;
   perPage?: string;
   json?: boolean;
 }): Promise<void> {
+  // An empty --deal (a script's empty variable) would drop the filter and list every task.
+  if (options.dealId !== undefined && options.dealId.trim() === '') {
+    console.error(chalk.red('Error: --deal needs a deal id (its UUID or number).'));
+    process.exit(1);
+  }
   const spinner = createSpinner('Fetching tasks...').start();
   const data = await apiRequest<{ data: any[]; pagination: any }>('/tasks', {
     query: {
       ...(options.status && { status: options.status }),
       ...(options.search && { search: options.search }),
       ...(options.assignedToUserId && { assigned_to_user_id: options.assignedToUserId }),
+      // One deal's tasks. The API answers not found when the deal is missing or the caller lacks Deals.
+      ...(options.dealId && { opportunity_id: options.dealId.trim() }),
       ...(options.page && { page: parseInt(options.page, 10) }),
       ...(options.perPage && { per_page: parseInt(options.perPage, 10) }),
     },

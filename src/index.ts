@@ -3,11 +3,13 @@
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Command } from 'commander';
+import { addExportColumnOptions } from './lib/exportColumnOptions.js';
 import { CLI_VERSION } from './version.js';
 import { login } from './commands/login.js';
 import { logout } from './commands/logout.js';
 import { whoami } from './commands/whoami.js';
 import { configGet, configSet, configPath } from './commands/config.js';
+import { isApiEnvironment } from './lib/config.js';
 import { account } from './commands/account.js';
 import { usage } from './commands/usage.js';
 import {
@@ -111,6 +113,7 @@ import {
   prospectsGetByRecord,
   prospectsAdd,
   prospectsArchive,
+  prospectsEndMail,
   prospectsRemove,
   prospectsReactivate,
   prospectsOpportunity,
@@ -135,6 +138,18 @@ import {
   prospectTagsAdd,
   prospectTagsRemove,
 } from './commands/prospects.js';
+import {
+  savedSearchesList,
+  savedSearchesGet,
+  savedSearchesRename,
+  savedSearchesPin,
+  savedSearchesUnpin,
+  savedSearchesShare,
+  savedSearchesUnshare,
+  savedSearchesDuplicate,
+  savedSearchesRemove,
+} from './commands/savedSearches.js';
+import { SAVED_SEARCH_OPTION_HELP } from './lib/searchProtocol.js';
 import {
   tagsList,
   tagsGet,
@@ -164,6 +179,18 @@ program
   .description('DealMachine CLI - Property intelligence from the command line')
   .version(CLI_VERSION)
   .option('--quiet', 'Suppress spinners and decorative output (agent-friendly, also DM_QUIET=1)')
+  .option(
+    '--env <environment>',
+    'Use your sign-in for local, staging or production for this command (also DM_ENV)'
+  )
+  .hook('preAction', (_program, action) => {
+    // Every Command reads its environment from DM_ENV, so `--env` on any Command picks that
+    // environment's saved sign-in and API (APP-22684).
+    const env = action.opts().env ?? program.opts().env;
+    if (env === undefined) return;
+    if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
+    process.env.DM_ENV = env;
+  })
   .addHelpText(
     'after',
     `
@@ -172,6 +199,11 @@ Examples:
   dm properties search -f query.json     Search properties from a file
   dm enrich address "123 Main St"        Enrich a single address
   dm lists search --json                 List all lists as JSON
+
+Environments:
+  dm login --env staging                 Sign in to staging too; other sign-ins are kept
+  dm whoami --env staging                Run one command with your staging sign-in
+  dm logout --env staging                Sign out of staging only (dm logout --all for every one)
 
 Tip: Every subcommand supports --help with examples.
      Use --json on any command for machine-readable output.
@@ -298,7 +330,7 @@ program
   .option('--key <api-key>', 'Login directly with an API key (skips browser)')
   .option(
     '--env <environment>',
-    'API environment: local, staging, or production (default: production)'
+    'Sign in to local, staging, or production (default: production). Other sign-ins are kept'
   )
   .addHelpText(
     'after',
@@ -307,26 +339,33 @@ Examples:
   dm login                               Interactive browser login
   dm login --key dm_sk_live_abc123       Login with an API key (non-interactive)
   dm login --env staging --no-browser    Login to staging without opening browser
-  dm login --env local --no-browser      Login to local env without opening browser`
+  dm login --env local --no-browser      Login to local env without opening browser
+  dm login --env production              Sign in to production too, or switch to it if signed in`
   )
   .action(async (options) => {
-    if (options.env) {
-      process.env.DM_ENV = options.env;
+    // `dm login --env x` can land on the program's own --env; the preAction hook already checked it.
+    const env = options.env ?? program.opts().env;
+    if (env) {
+      process.env.DM_ENV = env;
     }
-    await login({ noBrowser: options.browser === false, key: options.key, env: options.env });
+    await login({ noBrowser: options.browser === false, key: options.key, env });
   });
 
 program
   .command('logout')
-  .description('Remove stored credentials')
+  .description('Remove stored credentials for the current environment')
+  .option('--env <environment>', 'Sign out of this environment: local, staging, or production')
+  .option('--all', 'Sign out of every environment')
   .addHelpText(
     'after',
     `
 Examples:
-  dm logout                              Remove stored API key and config`
+  dm logout                              Sign out of the environment commands use now
+  dm logout --env staging                Sign out of staging and keep other sign-ins
+  dm logout --all                        Remove every stored API key and the config`
   )
-  .action(async () => {
-    await logout();
+  .action(async (options: { all?: boolean }) => {
+    await logout({ all: options.all });
   });
 
 program
@@ -355,7 +394,7 @@ program
   .option('--json', 'Output as JSON')
   .option(
     '--env <environment>',
-    'API environment: local, staging, or production (default: production)'
+    'Sign in to local, staging, or production (default: production). Other sign-ins are kept'
   )
   .addHelpText(
     'after',
@@ -376,7 +415,7 @@ program
   .option('--json', 'Output as JSON')
   .option(
     '--env <environment>',
-    'API environment: local, staging, or production (default: production)'
+    'Sign in to local, staging, or production (default: production). Other sign-ins are kept'
   )
   .addHelpText(
     'after',
@@ -673,6 +712,7 @@ propertiesCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
@@ -689,7 +729,8 @@ Examples:
   dm properties search -f search-query.json --estimate-cost
   dm properties search -f query.json --json             Estimate automatically
   dm properties search -f query.json --json --yes       Run after approval
-  cat query.json | dm properties search --json`
+  cat query.json | dm properties search --json
+  dm properties search --saved-search <id> --estimate-cost      Run a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
   .action(async (options) => {
@@ -704,6 +745,7 @@ propertiesCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
@@ -715,7 +757,8 @@ propertiesCmd
 Examples:
   dm properties count --body '{"locations":[{"type":"zip_code","code":"78704"}]}'
   dm properties count -f query.json --json
-  dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'`
+  dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'
+  dm properties count --saved-search <id>                Count a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
   .action(async (options) => {
@@ -764,7 +807,7 @@ Examples:
     await propertiesIds({ ...options, ids: ids.length > 0 ? ids : undefined });
   });
 
-propertiesCmd
+const propertiesExportCommand = propertiesCmd
   .command('export')
   .description('Export property-owner contacts as CSV by default (up to 1,000,000 records)')
   .option('--body <json>', 'Request body as JSON string')
@@ -772,6 +815,7 @@ propertiesCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--contact-audience <audience>',
     'Contact audience: owners (default), owners_and_family, renters, residents, none'
@@ -802,12 +846,15 @@ Examples:
   dm properties export -f query.json --require-phone --scrub-dnc
   dm properties export --body '{"locations":[{"type":"state","code":"TX"}]}' --mobile-only
   dm properties export -f query.json --anchor property --contact-audience none
-  dm properties export --body '{"filters":[{"filter_id":"international_owner","value":false}]}'`
+  dm properties export -f query.json --address-format parsed --person-address parsed --phone-match-confidence
+  dm properties export --body '{"filters":[{"filter_id":"international_owner","value":false}]}'
+  dm properties export --saved-search <id> --require-phone      Export a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
   .action(async (options) => {
     await propertiesExport(options);
   });
+addExportColumnOptions(propertiesExportCommand, 'properties');
 
 // ============================================================================
 // Comps commands
@@ -836,6 +883,153 @@ Examples:
   )
   .action(async (propertyIds, options) => {
     await comps(propertyIds || [], options);
+  });
+
+// ============================================================================
+// Saved searches commands
+// ============================================================================
+
+const savedSearchesCmd = program
+  .command('saved-searches')
+  .description('Find and manage saved searches, yours and the ones shared with your team')
+  .addHelpText(
+    'after',
+    `
+Run a saved search by passing its ID to a Command that takes filters:
+  dm properties count --saved-search <id>
+  dm properties search --saved-search <id> --estimate-cost
+  dm properties export --saved-search <id>
+  dm people count|search|export --saved-search <id>
+  dm lists create --name "From my search" --saved-search <id>
+  dm lists build <listId> --saved-search <id>
+
+Only the person who saved a search can rename, pin, share, duplicate or remove it.
+That person or a workspace admin can stop sharing it. An API key that is not tied to a
+person reads the searches shared with the team and cannot change any.`
+  );
+
+savedSearchesCmd
+  .command('list')
+  .alias('ls')
+  .description('List your saved searches and the ones shared with your team')
+  .option('--search <term>', 'Search saved searches by name')
+  .option('--kind <kind>', 'Filter by kind: properties, people or companies')
+  .option('--pinned', 'Only searches you pinned')
+  .option('--no-pinned', 'Only searches you have not pinned')
+  .option('--shared', 'Only searches shared with your team')
+  .option('--no-shared', 'Only your own searches that are not shared')
+  .option('--include-filters', 'Include each search\'s filters and locations (one more read per search)')
+  .option('-p, --page <n>', 'Page number')
+  .option('--per-page <n>', 'Results per page (max 100)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm saved-searches list                          Most recently changed first
+  dm saved-searches list --search "austin" --kind properties
+  dm saved-searches list --pinned --json
+  dm saved-searches list --shared --per-page 50
+  dm saved-searches list --include-filters --json   With each search's criteria`
+  )
+  .action(async (options) => {
+    await savedSearchesList(options);
+  });
+
+savedSearchesCmd
+  .command('get <id>')
+  .description('Show one saved search with its filters and locations')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm saved-searches get <id>
+  dm saved-searches get <id> --json     The full filters and locations, ready to send again
+
+The filters and locations come back in the shape dm properties search takes. A part the
+API cannot run is listed under "unsupported", and "complete" is then false.`
+  )
+  .action(async (id, options) => {
+    await savedSearchesGet(id, options);
+  });
+
+savedSearchesCmd
+  .command('rename <id> <name>')
+  .description('Rename a saved search (owner only)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm saved-searches rename <id> "Austin absentee owners"`
+  )
+  .action(async (id, name, options) => {
+    await savedSearchesRename(id, name, options);
+  });
+
+savedSearchesCmd
+  .command('pin <id>')
+  .description('Pin a saved search in your history (owner only)')
+  .option('--json', 'Output as JSON')
+  .action(async (id, options) => {
+    await savedSearchesPin(id, options);
+  });
+
+savedSearchesCmd
+  .command('unpin <id>')
+  .description('Unpin a saved search (owner only)')
+  .option('--json', 'Output as JSON')
+  .action(async (id, options) => {
+    await savedSearchesUnpin(id, options);
+  });
+
+savedSearchesCmd
+  .command('share <id>')
+  .description('Share a saved search with your team (owner only)')
+  .option('--json', 'Output as JSON')
+  .action(async (id, options) => {
+    await savedSearchesShare(id, options);
+  });
+
+savedSearchesCmd
+  .command('unshare <id>')
+  .description('Stop sharing a saved search with your team (owner or workspace admin)')
+  .option('--json', 'Output as JSON')
+  .action(async (id, options) => {
+    await savedSearchesUnshare(id, options);
+  });
+
+savedSearchesCmd
+  .command('duplicate <id>')
+  .description('Copy a saved search into a new private one named "<name> (copy)" (owner only)')
+  .option('--json', 'Output as JSON')
+  .action(async (id, options) => {
+    await savedSearchesDuplicate(id, options);
+  });
+
+savedSearchesCmd
+  .command('remove <id>')
+  .description('Remove a saved search from your history (owner only; nothing is deleted)')
+  .option('--dry-run', 'Preview what would be removed without making changes')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm saved-searches remove <id>
+  dm saved-searches remove <id> --dry-run   Preview removal
+
+The search leaves your history. It still opens by its link, and one shared with your team
+stays shared until you run dm saved-searches unshare <id>.`
+  )
+  .action(async (id, options) => {
+    if (options.dryRun) {
+      console.log(`Would remove saved search ${id} from your history.`);
+      console.log('No changes made (--dry-run).');
+      return;
+    }
+    await savedSearchesRemove(id, options);
   });
 
 // ============================================================================
@@ -874,6 +1068,7 @@ listsCmd
   .option('--ids <csv>', 'Comma-separated record IDs to pre-populate (max 250)')
   .option('--body <json>', 'Request body as JSON (filters/locations)')
   .option('-f, --file <path>', 'Read request body from a JSON file')
+  .option('--saved-search <id>', 'Fill the list from a saved search, in place of filters, locations or IDs')
   .option('--no-prospects', 'File the records without adding them as prospects (default adds them)')
   .option('--json', 'Output as JSON')
   .addHelpText(
@@ -883,7 +1078,8 @@ Examples:
   dm lists create --name "Austin Leads"
   dm lists create --name "TX Owners" --source-type properties --json
   dm lists create --name "Import" --ids 100,200,300
-  dm lists create --name "Mailing only" --ids 100,200 --no-prospects`
+  dm lists create --name "Mailing only" --ids 100,200 --no-prospects
+  dm lists create --name "Absentee owners" --saved-search <id>`
   )
   .action(async (options) => {
     await listsCreate(options);
@@ -943,9 +1139,10 @@ Examples:
 
 listsCmd
   .command('build <id>')
-  .description('Build a list from search filters')
+  .description('Build a list from search filters or a saved search')
   .option('--body <json>', 'Request body as JSON (filters/locations)')
   .option('-f, --file <path>', 'Read request body from a JSON file')
+  .option('--saved-search <id>', 'Build from a saved search, in place of filters and locations')
   .option('--no-prospects', 'File the records without adding them as prospects (default adds them)')
   .option('--json', 'Output as JSON')
   .addHelpText(
@@ -954,6 +1151,7 @@ listsCmd
 Examples:
   dm lists build list_abc123 -f filters.json
   dm lists build list_abc123 --body '{"locations":[{"type":"zip_code","code":"78704"}]}'
+  dm lists build list_abc123 --saved-search <id>
 
 Note: Building is async. Poll status with: dm lists get list_abc123`
   )
@@ -1083,6 +1281,7 @@ peopleCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
@@ -1097,6 +1296,7 @@ Examples:
   dm people search -f people-query.json --estimate-cost
   dm people search -f people-query.json --json            Estimate automatically
   dm people search -f people-query.json --json --yes      Run after approval
+  dm people search --saved-search <id> --estimate-cost    Run a saved people search
 
 Specific person by name:
   dm enrich name "Jane Smith" --state TX --estimate-cost`
@@ -1113,6 +1313,7 @@ peopleCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
@@ -1123,7 +1324,8 @@ peopleCmd
     `
 Examples:
   dm people count -f query.json --json
-  dm people count --body '{"locations":[{"type":"state","code":"TX"}]}'`
+  dm people count --body '{"locations":[{"type":"state","code":"TX"}]}'
+  dm people count --saved-search <id>                     Count a saved people search`
   )
   .action(async (options) => {
     await peopleCount(options);
@@ -1169,7 +1371,7 @@ Examples:
     await peopleIds({ ...options, ids: ids.length > 0 ? ids : undefined });
   });
 
-peopleCmd
+const peopleExportCommand = peopleCmd
   .command('export')
   .description('Export people as CSV (up to 1,000,000 records)')
   .option('--body <json>', 'Request body as JSON string')
@@ -1177,6 +1379,7 @@ peopleCmd
   .option('--include-lists <ids>', 'Comma-separated list IDs to include')
   .option('--exclude-lists <ids>', 'Comma-separated list IDs to exclude')
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
+  .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
@@ -1201,6 +1404,7 @@ Examples:
   .action(async (options) => {
     await peopleExport(options);
   });
+addExportColumnOptions(peopleExportCommand, 'people');
 
 // ============================================================================
 // Enrichment commands
@@ -1537,6 +1741,7 @@ tasksCmd
   .option('--status <status>', 'Filter by status: open, completed, all')
   .option('--search <term>', 'Search tasks by title')
   .option('--assigned-to <userId>', 'Filter by assigned user ID')
+  .option('--deal <id>', "Only this deal's tasks (deal UUID or numeric id). Needs Deals; otherwise not found")
   .option('-p, --page <n>', 'Page number')
   .option('--per-page <n>', 'Results per page')
   .option('--json', 'Output as JSON')
@@ -1545,14 +1750,16 @@ tasksCmd
     `
 Examples:
   dm tasks list --json
-  dm tasks list --status open --assigned-to user_123
-  dm tasks list --search "follow up" --per-page 50`
+  dm tasks list --status open --assigned-to 123
+  dm tasks list --search "follow up" --per-page 50
+  dm tasks list --deal 8f3c2a10-5b7e-4d21-9c6a-2e4b1f0d7a93 --status open`
   )
   .action(async (options) => {
     await tasksList({
       status: options.status,
       search: options.search,
       assignedToUserId: options.assignedTo,
+      dealId: options.deal,
       page: options.page,
       perPage: options.perPage,
       json: options.json,
@@ -1600,7 +1807,7 @@ tasksCmd
     'after',
     `
 Examples:
-  dm tasks update task_abc123 --body '{"status":"completed"}' --json`
+  dm tasks update task_abc123 --body '{"is_completed":true}' --json`
   )
   .action(async (id, options) => {
     await tasksUpdate(id, options);
@@ -1690,6 +1897,13 @@ prospectsCmd
   .option('--added-after <date>', 'Added on or after this date or ISO date-time (dates are UTC)')
   .option('--added-before <date>', 'Added before this date or ISO date-time (dates are UTC)')
   .option('--status <statuses>', 'Comma-separated: hot, warm, cold, follow_up, do_not_contact, none')
+  .option('--mail-returned', 'Only prospects that had a postcard returned to sender')
+  .option(
+    '--mail-activity <state>',
+    'never (no postcard ever went out), active (being mailed now), or idle (nothing scheduled)'
+  )
+  .option('--mailed-more-than <n>', 'Only prospects mailed more than this many times (0 to 999)')
+  .option('--mailed-fewer-than <n>', 'Only prospects mailed fewer than this many times (1 to 999)')
   .option('--favorites', 'Only starred prospects')
   .option('--list <listId>', 'Only members of this list')
   .option('--tag <tagId>', 'Only prospects with this tag, e.g. tag_31')
@@ -1707,6 +1921,8 @@ Examples:
   dm prospects list
   dm prospects list --source driving
   dm prospects list --source-group d4d --added-after 2026-10-01 --status hot,warm
+  dm prospects list --mail-activity never
+  dm prospects list --mail-returned --mailed-more-than 2
   dm prospects list --lifecycle opportunity --tag tag_31
   dm prospects list --record-type person --search "austin" --json`
   )
@@ -1785,6 +2001,26 @@ prospectsCmd
   .option('--json', 'Output as JSON')
   .action(async (id, options) => {
     await prospectsRemove(id, { json: options.json, noCascade: options.cascade === false });
+  });
+
+prospectsCmd
+  .command('end-mail <id>')
+  .description('End mail for one prospect without archiving it')
+  .option('--yes', 'Skip the confirmation (required for agents, scripts and --json)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm prospects end-mail prospect_8812
+  dm prospects end-mail prospect_8812 --yes --json
+
+Unsent mail for the prospect is cancelled and it leaves every campaign it is in.
+Those campaigns carry on for their other prospects. Mail already printed still delivers.
+The prospect keeps its lifecycle, status and tags.`
+  )
+  .action(async (id, options) => {
+    await prospectsEndMail(id, { yes: options.yes, json: options.json });
   });
 
 prospectsCmd

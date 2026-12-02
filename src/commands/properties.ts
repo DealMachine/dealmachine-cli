@@ -19,9 +19,17 @@ import {
   createSpinner,
 } from '../lib/output.js';
 import {
+  applySavedSearchSource,
   applySearchProtocolOptions,
+  readCriteriaBody,
+  requireSavedSearchUsed,
+  type SavedSearchSourceCliOptions,
   type SearchProtocolCliOptions,
 } from '../lib/searchProtocol.js';
+import {
+  applyExportColumnOptions,
+  type ExportColumnCliOptions,
+} from '../lib/exportColumnOptions.js';
 import {
   applyCreditSafety,
   printAutomaticEstimateNotice,
@@ -108,10 +116,12 @@ export async function propertiesSearch(
     file?: string;
     json?: boolean;
   } & SearchProtocolCliOptions &
+    SavedSearchSourceCliOptions &
     CreditSafetyOptions
 ): Promise<void> {
-  const requestBody = await parseRequestBody(options);
+  const requestBody = await readCriteriaBody(options);
   applySearchProtocolOptions(requestBody, options, 'properties');
+  applySavedSearchSource(requestBody, options);
   const creditSafety = applyCreditSafety(requestBody, options);
 
   const spinner = createSpinner(
@@ -122,6 +132,13 @@ export async function propertiesSearch(
     body: requestBody,
   });
   spinner.stop();
+  requireSavedSearchUsed(
+    requestBody,
+    data,
+    creditSafety.isEstimate
+      ? []
+      : ['This was not an estimate, so credits may have been spent. Check with: dm usage']
+  );
 
   if (options.json) {
     printJson(data);
@@ -189,10 +206,12 @@ export async function propertiesCount(
     body?: string;
     file?: string;
     json?: boolean;
-  } & SearchProtocolCliOptions
+  } & SearchProtocolCliOptions &
+    SavedSearchSourceCliOptions
 ): Promise<void> {
-  const requestBody = await parseRequestBody(options);
+  const requestBody = await readCriteriaBody(options);
   applySearchProtocolOptions(requestBody, options, 'properties');
+  applySavedSearchSource(requestBody, options);
 
   const spinner = createSpinner('Counting properties...').start();
   const data = await apiRequest<CountResponse>('/properties/search/count', {
@@ -200,6 +219,7 @@ export async function propertiesCount(
     body: requestBody,
   });
   spinner.stop();
+  requireSavedSearchUsed(requestBody, data);
 
   if (options.json) {
     printJson(data);
@@ -332,10 +352,13 @@ export async function propertiesExport(
     activePhonesOnly?: boolean;
     contactAudience?: string;
     anchor?: string;
-  } & SearchProtocolCliOptions
+  } & SearchProtocolCliOptions &
+    SavedSearchSourceCliOptions &
+    ExportColumnCliOptions
 ): Promise<void> {
-  const requestBody = await parseRequestBody(options);
+  const requestBody = await readCriteriaBody(options);
   applySearchProtocolOptions(requestBody, options, 'properties');
+  applySavedSearchSource(requestBody, options);
 
   if (options.contactAudience) requestBody.contact_audience = options.contactAudience;
   if (options.anchor) requestBody.anchor = options.anchor;
@@ -351,6 +374,7 @@ export async function propertiesExport(
   if (options.landlineOnly) requestBody.landline_only = true;
   if (options.scrubDnc) requestBody.scrub_dnc = true;
   if (options.activePhonesOnly) requestBody.active_phones_only = true;
+  applyExportColumnOptions(requestBody, options);
 
   const spinner = createSpinner('Exporting properties (this may take 30-60 seconds)...').start();
   const data = await apiRequest<ExportResponse>('/properties/export', {
@@ -358,6 +382,10 @@ export async function propertiesExport(
     body: requestBody,
   });
   spinner.stop();
+  requireSavedSearchUsed(requestBody, data, [
+    `An export was made (${data.export_id}) and may have spent credits. It was not made from the saved search.`,
+    `See it with: dm exports get ${data.export_id}`,
+  ]);
 
   if (options.json) {
     printJson(data);
