@@ -699,6 +699,12 @@ International Owner: use international_owner in --body filters.
   false: only addresses without a foreign indicator. Omit for Any.
   Source: MailingForeignAddressInd; US territories are excluded.`;
 
+const activeLienHelp = `
+Has Active Lien: use has_active_lien in --body filters.
+  true: only properties with an active lien.
+  false: leave out properties with an active lien. Released or satisfied liens do not count.
+  Omit for Any.`;
+
 const propertiesCmd = program
   .command('properties')
   .alias('prop')
@@ -733,6 +739,7 @@ Examples:
   dm properties search --saved-search <id> --estimate-cost      Run a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesSearch(options);
   });
@@ -761,6 +768,7 @@ Examples:
   dm properties count --saved-search <id>                Count a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesCount(options);
   });
@@ -851,6 +859,7 @@ Examples:
   dm properties export --saved-search <id> --require-phone      Export a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesExport(options);
   });
@@ -1155,6 +1164,7 @@ Examples:
 
 Note: Building is async. Poll status with: dm lists get list_abc123`
   )
+  .addHelpText('after', activeLienHelp)
   .action(async (id, options) => {
     await listsBuild(id, options);
   });
