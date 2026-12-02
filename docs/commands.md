@@ -1592,6 +1592,14 @@ Property search, count and export accept `international_owner` in the `--body` f
 dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'
 ```
 
+### Has Active Lien
+
+Property search, count and export accept `has_active_lien` in the `--body` filters array. Use `true` for properties with an active lien, `false` to leave them out, or omit the filter for Any. Only active liens count, so a property whose liens are all released or satisfied matches `false`. Any other value is refused with a validation error.
+
+```bash
+dm properties count --body '{"filters":[{"filter_id":"has_active_lien","value":false}]}'
+```
+
 ## Archive a mail campaign
 
 End the campaign first with `dm mail campaigns end <id> --yes`. Archiving an active, paused, ready or draft campaign returns `409 CAMPAIGN_NOT_ENDED` without changing it.
