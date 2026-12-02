@@ -1164,6 +1164,7 @@ Examples:
 
 Note: Building is async. Poll status with: dm lists get list_abc123`
   )
+  .addHelpText('after', activeLienHelp)
   .action(async (id, options) => {
     await listsBuild(id, options);
   });
