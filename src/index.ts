@@ -697,7 +697,14 @@ const internationalOwnerHelp = `
 International Owner: use international_owner in --body filters.
   true: foreign mailing addresses (Canada and other countries).
   false: only addresses without a foreign indicator. Omit for Any.
-  Source: MailingForeignAddressInd; US territories are excluded.`;
+  Source: MailingForeignAddressInd; US territories are excluded.
+
+Out of County Owner: use has_out_of_county_owners in --body filters.
+  true: none of the counties the owner's mailing ZIP covers is the
+  property's county.
+  false: the same county, or a mailing ZIP that cannot be placed in a
+  county (blank, foreign or unknown). Omit for Any. Available when
+  dm filters --source-type properties lists it for your workspace.`;
 
 const activeLienHelp = `
 Has Active Lien: use has_active_lien in --body filters.
