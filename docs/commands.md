@@ -1592,6 +1592,14 @@ Property search, count and export accept `international_owner` in the `--body` f
 dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'
 ```
 
+### Out of County Owner
+
+Property search, count and export accept `has_out_of_county_owners` in the `--body` filters array. Use `true` for owners whose mailing address is in a different county than the property, `false` for the rest, or omit the filter for Any. The owner's county comes from their mailing ZIP: `true` means none of the counties that ZIP covers is the property's county. A ZIP that also covers the property's county, and a blank, foreign or unknown mailing ZIP, count as `false`. The filter is available only to workspaces whose filter list includes it; check with `dm filters --source-type properties --search county`.
+
+```bash
+dm properties count --body '{"filters":[{"filter_id":"has_out_of_county_owners","value":true}]}'
+```
+
 ### Has Active Lien
 
 Property search, count, export and `dm lists build` accept `has_active_lien` in the `--body` filters array. Use `true` for properties with an active lien, `false` to leave them out, or omit the filter for Any. Only active liens count, so a property whose liens are all released or satisfied matches `false`. Any other value is refused with a validation error.
