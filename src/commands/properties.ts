@@ -445,6 +445,9 @@ interface OwnerMailingAddress {
 const SAVE_UNVALIDATED_HINT =
   'USPS could not confirm this address. To keep it as entered, run the same Command again with --save-unvalidated.';
 
+const UNAVAILABLE_HINT =
+  'The address could not be checked right now. You can try again, or save it as entered by running the same Command again with --save-unvalidated.';
+
 function mailingAddressPath(id: string): string {
   return `/properties/${encodeURIComponent(id)}/owner-mailing-address`;
 }
@@ -453,13 +456,24 @@ function describeMailingAddressError(
   status: number,
   error: ApiError
 ): ApiErrorDescription | undefined {
-  const canSaveAnyway = (error.error?.details as { can_save_anyway?: unknown } | undefined)
-    ?.can_save_anyway;
-  if ((status !== 422 && status !== 503) || canSaveAnyway !== true) return undefined;
-  return {
-    message: error.error?.message || `Request failed with status ${status}`,
-    hints: [SAVE_UNVALIDATED_HINT],
-  };
+  const details = error.error?.details as
+    | { can_save_anyway?: unknown; field?: unknown; detail?: unknown }
+    | undefined;
+  if ((status !== 422 && status !== 503) || details?.can_save_anyway !== true) return undefined;
+  const message = error.error?.message || `Request failed with status ${status}`;
+  if (status === 503) return { message, hints: [UNAVAILABLE_HINT] };
+  const hints = [
+    ...(typeof details.field === 'string' ? [`Could not confirm: ${details.field}`] : []),
+    ...(typeof details.detail === 'string' ? [details.detail] : []),
+    SAVE_UNVALIDATED_HINT,
+  ];
+  return { message, hints };
+}
+
+/** The use-for-mail 404 says in the API's own words that no address was added; the usual ID hint would mislead. */
+function describeNoAddressAdded(status: number, error: ApiError): ApiErrorDescription | undefined {
+  if (status !== 404) return undefined;
+  return { message: error.error?.message || 'Request failed with status 404' };
 }
 
 function mailingAddressFlagFields(options: MailingAddressSetOptions): Record<string, unknown> {
@@ -542,6 +556,11 @@ export async function propertiesMailingAddressRemove(
     printJson(data);
     return;
   }
+  if (!data.data.deleted) {
+    console.log(`${data.data.dm_property_id} had no added mailing address to remove.`);
+    console.log();
+    return;
+  }
   console.log(chalk.green(`✓ Removed the owner mailing address for ${data.data.dm_property_id}`));
   console.log();
 }
@@ -569,6 +588,7 @@ export async function propertiesMailingAddressUseForMail(
   const data = await apiRequest<{ data: OwnerMailingAddress }>(mailingAddressPath(id), {
     method: 'PATCH',
     body,
+    describeError: describeNoAddressAdded,
   });
   spinner.stop();
 

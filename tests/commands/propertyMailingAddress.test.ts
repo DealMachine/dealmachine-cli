@@ -272,6 +272,51 @@ describe('dm properties mailing-address set', () => {
     expect(err).toContain('--save-unvalidated');
   });
 
+  it('names the field and the detail USPS gave on a 422, before the hint', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(422, {
+        error: {
+          code: 'address_undeliverable',
+          message: 'Address not found in USPS database',
+          details: {
+            field: 'zip',
+            detail: 'The ZIP code does not match the city',
+            can_save_anyway: true,
+          },
+        },
+      })
+    );
+
+    await expect(propertiesMailingAddressSet('prop_123', flags)).rejects.toMatchObject({ code: 1 });
+
+    const err = printed(error);
+    expect(err).toContain('zip');
+    expect(err).toContain('The ZIP code does not match the city');
+    expect(err.indexOf('The ZIP code does not match the city')).toBeLessThan(
+      err.indexOf('--save-unvalidated')
+    );
+  });
+
+  it('says the address could not be checked right now on a 503, not that USPS could not confirm it', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(503, {
+        error: {
+          code: 'service_unavailable',
+          message: "We couldn't check this address right now.",
+          details: { can_save_anyway: true },
+        },
+      })
+    );
+
+    await expect(propertiesMailingAddressSet('prop_123', flags)).rejects.toMatchObject({ code: 1 });
+
+    const err = printed(error);
+    expect(err).toContain('could not be checked right now');
+    expect(err).toContain('try again');
+    expect(err).toContain('--save-unvalidated');
+    expect(err).not.toContain('USPS could not confirm');
+  });
+
   it('gives no save-anyway hint on a 403', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(403, { error: { code: 'permission_denied', message: "You don't have access to Mail." } })
@@ -297,6 +342,27 @@ describe('dm properties mailing-address remove', () => {
     expect(request.url).toBe('https://api.test/v1/properties/prop_123/owner-mailing-address');
     expect(request.method).toBe('DELETE');
     expect(request.body).toBeUndefined();
+  });
+
+  it('says plainly that nothing was removed when the API answers deleted: false', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(200, { data: { dm_property_id: 'prop_123', deleted: false } })
+    );
+
+    await propertiesMailingAddressRemove('prop_123', {});
+
+    const out = printed(log);
+    expect(out).not.toContain('Removed');
+    expect(out).toContain('had no added mailing address to remove');
+  });
+
+  it('prints deleted: false unchanged with --json', async () => {
+    const none = { data: { dm_property_id: 'prop_123', deleted: false } };
+    fetchMock.mockResolvedValue(jsonResponse(200, none));
+
+    await propertiesMailingAddressRemove('prop_123', { json: true });
+
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(none);
   });
 
   it('prints the raw response with --json', async () => {
@@ -370,6 +436,20 @@ describe('dm properties mailing-address use-for-mail', () => {
     });
 
     expect(printed(error)).toContain('This property has no added mailing address');
+  });
+
+  it('does not add the general check-the-ID hint to its 404', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(404, {
+        error: { code: 'not_found', message: 'This property has no added mailing address' },
+      })
+    );
+
+    await expect(propertiesMailingAddressUseForMail('prop_123', 'on', {})).rejects.toMatchObject({
+      code: 1,
+    });
+
+    expect(printed(error)).not.toContain('Verify the ID');
   });
 
   it('prints the rejected field on a 400', async () => {
