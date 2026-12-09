@@ -534,7 +534,7 @@ With flags and no `--body` or `-f`, the Command does not read stdin. Leave out b
 
 If a field is rejected (400), each one is listed as `field: reason`. If USPS cannot confirm the address (422) or cannot be reached (503), nothing is saved and the Command exits 1 with a hint: run the same Command again with `--save-unvalidated` to keep it as entered.
 
-Access: The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you. This covers saving, switching and removing an owner mailing address (PUT, PATCH and DELETE on `/v1/properties/{id}/owner-mailing-address`). Reading it stays under `data:read`.
+Access: The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). Access is checked for the person behind the API key (its creator): a person without access, or an API key with no creator, gets 404. This covers saving, switching and removing an owner mailing address (PUT, PATCH and DELETE on `/v1/properties/{id}/owner-mailing-address`).
 
 #### `dm properties mailing-address use-for-mail <property_id> on|off`
 
@@ -551,7 +551,7 @@ dm properties mailing-address use-for-mail prop_12345 off --dry-run
 | `--dry-run` | Print the request body that would be sent and change nothing   |
 | `--json`    | Print the API response (the saved address) as JSON             |
 
-Anything other than `on` or `off` is a usage error and sends no request. The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you, or the property has no added mailing address.
+Anything other than `on` or `off` is a usage error and sends no request. The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). Access is checked for the person behind the API key (its creator): a person without access, or an API key with no creator, gets 404. A 404 also means the property has no added mailing address.
 
 #### `dm properties mailing-address remove <property_id>`
 
@@ -567,7 +567,7 @@ dm properties mailing-address remove prop_12345 --dry-run
 | `--dry-run` | Say what would be removed and change nothing     |
 | `--json`    | Print the API response as JSON                   |
 
-The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you.
+The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). Access is checked for the person behind the API key (its creator): a person without access, or an API key with no creator, gets 404.
 
 #### `dm properties export`
 
