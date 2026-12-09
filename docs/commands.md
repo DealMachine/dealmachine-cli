@@ -532,7 +532,9 @@ dm properties mailing-address set prop_12345 --address-line-1 "500 Oak Ave" --ci
 
 With flags and no `--body` or `-f`, the Command does not read stdin. Leave out both mail switches to keep the current setting.
 
-If a field is rejected (400), each one is listed as `field: reason`. If USPS cannot confirm the address (422) or cannot be reached (503), nothing is saved and the Command exits 1 with a hint: run the same Command again with `--save-unvalidated` to keep it as entered. A 403 means the account has no active plan or the API key's member lacks mail access.
+If a field is rejected (400), each one is listed as `field: reason`. If USPS cannot confirm the address (422) or cannot be reached (503), nothing is saved and the Command exits 1 with a hint: run the same Command again with `--save-unvalidated` to keep it as entered.
+
+Access: The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you. This covers saving, switching and removing an owner mailing address (PUT, PATCH and DELETE on `/v1/properties/{id}/owner-mailing-address`). Reading it stays under `data:read`.
 
 #### `dm properties mailing-address use-for-mail <property_id> on|off`
 
@@ -549,7 +551,7 @@ dm properties mailing-address use-for-mail prop_12345 off --dry-run
 | `--dry-run` | Print the request body that would be sent and change nothing   |
 | `--json`    | Print the API response (the saved address) as JSON             |
 
-Anything other than `on` or `off` is a usage error and sends no request. A 404 means the property has no added mailing address, or the account does not have added owner mailing addresses. A 403 means the account has no active plan or the API key's member lacks mail access.
+Anything other than `on` or `off` is a usage error and sends no request. The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you, or the property has no added mailing address.
 
 #### `dm properties mailing-address remove <property_id>`
 
@@ -564,6 +566,8 @@ dm properties mailing-address remove prop_12345 --dry-run
 | ----------- | ------------------------------------------------ |
 | `--dry-run` | Say what would be removed and change nothing     |
 | `--json`    | Print the API response as JSON                   |
+
+The CLI signs in with an API key, so the partner app permission (`prospects:write`) does not apply. A 403 means the workspace has no active plan or your member lacks mail access (`mail.use`). A 404 means added owner mailing addresses are not available to you.
 
 #### `dm properties export`
 
@@ -1651,6 +1655,22 @@ Property search, count and export accept `international_owner` in the `--body` f
 
 ```bash
 dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'
+```
+
+### Out of County Owner
+
+Property search, count and export accept `has_out_of_county_owners` in the `--body` filters array. Use `true` for owners whose mailing address is in a different county than the property, `false` for the rest, or omit the filter for Any. The owner's county comes from their mailing ZIP: `true` means none of the counties that ZIP covers is the property's county. A ZIP that also covers the property's county, and a blank, foreign or unknown mailing ZIP, count as `false`. The filter is available only to workspaces whose filter list includes it; check with `dm filters --source-type properties --search county`.
+
+```bash
+dm properties count --body '{"filters":[{"filter_id":"has_out_of_county_owners","value":true}]}'
+```
+
+### Has Active Lien
+
+Property search, count, export and `dm lists build` accept `has_active_lien` in the `--body` filters array. Use `true` for properties with an active lien, `false` to leave them out, or omit the filter for Any. Only active liens count, so a property whose liens are all released or satisfied matches `false`. Any other value is refused with a validation error.
+
+```bash
+dm properties count --body '{"filters":[{"filter_id":"has_active_lien","value":false}]}'
 ```
 
 ## Archive a mail campaign

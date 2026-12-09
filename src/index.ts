@@ -700,7 +700,20 @@ const internationalOwnerHelp = `
 International Owner: use international_owner in --body filters.
   true: foreign mailing addresses (Canada and other countries).
   false: only addresses without a foreign indicator. Omit for Any.
-  Source: MailingForeignAddressInd; US territories are excluded.`;
+  Source: MailingForeignAddressInd; US territories are excluded.
+
+Out of County Owner: use has_out_of_county_owners in --body filters.
+  true: none of the counties the owner's mailing ZIP covers is the
+  property's county.
+  false: the same county, or a mailing ZIP that cannot be placed in a
+  county (blank, foreign or unknown). Omit for Any. Available when
+  dm filters --source-type properties lists it for your workspace.`;
+
+const activeLienHelp = `
+Has Active Lien: use has_active_lien in --body filters.
+  true: only properties with an active lien.
+  false: leave out properties with an active lien. Released or satisfied liens do not count.
+  Omit for Any.`;
 
 const propertiesCmd = program
   .command('properties')
@@ -736,6 +749,7 @@ Examples:
   dm properties search --saved-search <id> --estimate-cost      Run a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesSearch(options);
   });
@@ -764,6 +778,7 @@ Examples:
   dm properties count --saved-search <id>                Count a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesCount(options);
   });
@@ -926,6 +941,7 @@ Examples:
   dm properties export --saved-search <id> --require-phone      Export a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesExport(options);
   });
@@ -1230,6 +1246,7 @@ Examples:
 
 Note: Building is async. Poll status with: dm lists get list_abc123`
   )
+  .addHelpText('after', activeLienHelp)
   .action(async (id, options) => {
     await listsBuild(id, options);
   });
