@@ -4,7 +4,7 @@
 
 import chalk from 'chalk';
 
-import { apiRequest } from '../lib/client.js';
+import { apiRequest, type ApiError, type ApiErrorDescription } from '../lib/client.js';
 import {
   parseRequestBody,
   printJson,
@@ -409,6 +409,200 @@ export async function propertiesExport(
   console.log();
 
   printCredits(data.credits);
+  console.log();
+}
+
+// ============================================================================
+// Owner mailing address (APP-7831)
+// ============================================================================
+
+export interface MailingAddressSetOptions {
+  body?: string;
+  file?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  saveUnvalidated?: boolean;
+  /** true for --use-for-mail, false for --no-use-for-mail, undefined to keep the setting. */
+  useForMail?: boolean;
+  dryRun?: boolean;
+  json?: boolean;
+}
+
+interface OwnerMailingAddress {
+  address_line_1: string;
+  address_line_2: string | null;
+  city: string;
+  state: string;
+  zip: string;
+  zip_plus_4: string | null;
+  is_usps_validated: boolean;
+  is_preferred_for_mail: boolean;
+}
+
+const SAVE_UNVALIDATED_HINT =
+  'USPS could not confirm this address. To keep it as entered, run the same Command again with --save-unvalidated.';
+
+const UNAVAILABLE_HINT =
+  'The address could not be checked right now. You can try again, or save it as entered by running the same Command again with --save-unvalidated.';
+
+function mailingAddressPath(id: string): string {
+  return `/properties/${encodeURIComponent(id)}/owner-mailing-address`;
+}
+
+function describeMailingAddressError(
+  status: number,
+  error: ApiError
+): ApiErrorDescription | undefined {
+  const details = error.error?.details as
+    | { can_save_anyway?: unknown; field?: unknown; detail?: unknown }
+    | undefined;
+  if ((status !== 422 && status !== 503) || details?.can_save_anyway !== true) return undefined;
+  const message = error.error?.message || `Request failed with status ${status}`;
+  if (status === 503) return { message, hints: [UNAVAILABLE_HINT] };
+  const hints = [
+    ...(typeof details.field === 'string' ? [`Could not confirm: ${details.field}`] : []),
+    ...(typeof details.detail === 'string' ? [details.detail] : []),
+    SAVE_UNVALIDATED_HINT,
+  ];
+  return { message, hints };
+}
+
+/** The use-for-mail 404 says in the API's own words that no address was added; the usual ID hint would mislead. */
+function describeNoAddressAdded(status: number, error: ApiError): ApiErrorDescription | undefined {
+  if (status !== 404) return undefined;
+  return { message: error.error?.message || 'Request failed with status 404' };
+}
+
+function mailingAddressFlagFields(options: MailingAddressSetOptions): Record<string, unknown> {
+  return {
+    ...(options.addressLine1 !== undefined && { address_line_1: options.addressLine1 }),
+    ...(options.addressLine2 !== undefined && { address_line_2: options.addressLine2 }),
+    ...(options.city !== undefined && { city: options.city }),
+    ...(options.state !== undefined && { state: options.state }),
+    ...(options.zip !== undefined && { zip: options.zip }),
+    ...(options.saveUnvalidated && { save_unvalidated: true }),
+    ...(options.useForMail !== undefined && { is_preferred_for_mail: options.useForMail }),
+  };
+}
+
+async function buildMailingAddressBody(
+  options: MailingAddressSetOptions
+): Promise<Record<string, unknown>> {
+  const fromFlags = mailingAddressFlagFields(options);
+  // Flags alone never wait on stdin; --body, -f or piped JSON supply the base the flags then override.
+  const hasBase = options.body !== undefined || options.file !== undefined;
+  if (!hasBase && Object.keys(fromFlags).length > 0) return fromFlags;
+  const base = await parseRequestBody(options);
+  return { ...base, ...fromFlags };
+}
+
+export async function propertiesMailingAddressSet(
+  id: string,
+  options: MailingAddressSetOptions
+): Promise<void> {
+  const body = await buildMailingAddressBody(options);
+
+  if (options.dryRun) {
+    console.log(`Would save this owner mailing address for ${id}:`);
+    console.log(JSON.stringify(body, null, 2));
+    console.log('No changes made (--dry-run).');
+    return;
+  }
+
+  const spinner = createSpinner('Saving owner mailing address...').start();
+  const data = await apiRequest<{ data: OwnerMailingAddress }>(mailingAddressPath(id), {
+    method: 'PUT',
+    body,
+    describeError: describeMailingAddressError,
+  });
+  spinner.stop();
+
+  if (options.json) {
+    printJson(data);
+    return;
+  }
+
+  const a = data.data;
+  const zip = a.zip_plus_4 ? `${a.zip}-${a.zip_plus_4}` : a.zip;
+  printHeader(`Owner mailing address for ${id}`);
+  console.log(`  ${[a.address_line_1, a.address_line_2].filter(Boolean).join(', ')}`);
+  console.log(`  ${a.city}, ${a.state} ${zip}`);
+  console.log(chalk.dim(`  ${a.is_usps_validated ? 'Confirmed with USPS' : 'Saved as entered, not confirmed with USPS'}`));
+  console.log(chalk.dim(`  ${a.is_preferred_for_mail ? 'Mail and exports use this address' : 'Saved, but mail and exports do not use it'}`));
+  console.log();
+}
+
+export async function propertiesMailingAddressRemove(
+  id: string,
+  options: { dryRun?: boolean; json?: boolean }
+): Promise<void> {
+  if (options.dryRun) {
+    console.log(`Would remove your team's owner mailing address for ${id}.`);
+    console.log('No changes made (--dry-run).');
+    return;
+  }
+
+  const spinner = createSpinner('Removing owner mailing address...').start();
+  const data = await apiRequest<{ data: { dm_property_id: string; deleted: boolean } }>(
+    mailingAddressPath(id),
+    { method: 'DELETE' }
+  );
+  spinner.stop();
+
+  if (options.json) {
+    printJson(data);
+    return;
+  }
+  if (!data.data.deleted) {
+    console.log(`${data.data.dm_property_id} had no added mailing address to remove.`);
+    console.log();
+    return;
+  }
+  console.log(chalk.green(`✓ Removed the owner mailing address for ${data.data.dm_property_id}`));
+  console.log();
+}
+
+export async function propertiesMailingAddressUseForMail(
+  id: string,
+  setting: string,
+  options: { dryRun?: boolean; json?: boolean }
+): Promise<void> {
+  if (setting !== 'on' && setting !== 'off') {
+    console.error(chalk.red(`Error: Say on or off, not "${setting}".`));
+    console.error(chalk.dim('Usage: dm properties mailing-address use-for-mail <property_id> on|off'));
+    process.exit(1);
+  }
+  const body = { is_preferred_for_mail: setting === 'on' };
+
+  if (options.dryRun) {
+    console.log(`Would switch the owner mailing address for ${id} ${setting} for mail and exports:`);
+    console.log(JSON.stringify(body, null, 2));
+    console.log('No changes made (--dry-run).');
+    return;
+  }
+
+  const spinner = createSpinner('Updating owner mailing address...').start();
+  const data = await apiRequest<{ data: OwnerMailingAddress }>(mailingAddressPath(id), {
+    method: 'PATCH',
+    body,
+    describeError: describeNoAddressAdded,
+  });
+  spinner.stop();
+
+  if (options.json) {
+    printJson(data);
+    return;
+  }
+  console.log(
+    chalk.green(
+      data.data.is_preferred_for_mail
+        ? `✓ Mail and exports use this address for ${id}`
+        : `✓ Mail and exports no longer use this address for ${id}`
+    )
+  );
   console.log();
 }
 

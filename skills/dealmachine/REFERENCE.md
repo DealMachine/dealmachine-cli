@@ -57,6 +57,8 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 - `dm filters`, `dm fields`
 - `dm locations search|autocomplete|get`
 - `dm properties search|count|get|ids|export`
+- `dm properties mailing-address set|remove <property_id>` (writes your team's owner mailing address)
+- `dm properties mailing-address use-for-mail <property_id> on|off` (switches that saved address on or off for mail and exports, no USPS check)
 - `dm people search|count|get|ids|export`
 - `dm enrich address|latlng|apn|email|phone|name`
 - `dm comps`
