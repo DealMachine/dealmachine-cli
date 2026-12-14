@@ -16,7 +16,7 @@
         "Run the reviewed CLI candidate with the approved Factory executor. No API credentials are needed."
       ],
       "steps": [
-        "Run the CLI check suite. The CLI API helpers test in tests/lib/api.test.ts checks a key and inspects the request that was sent."
+        "Run the CLI check suite. The CLI API credential verification test in tests/authAndConfig.test.ts checks a key and inspects the request that was sent."
       ],
       "expected": "The request that checks a key carries the CLI source marker alongside the key and the CLI version, so the API counts it as CLI use.",
       "criterionId": "AC-1",
