@@ -4,13 +4,15 @@ on:
     types: [checks_requested]
     branches: [master, staging]
   pull_request:
-  push:
-    branches: [master]
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   check:
     runs-on: dm-gcp-public-x64
+    timeout-minutes: 15
     strategy:
       matrix:
         node: [22, 24]
@@ -19,6 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+          cache: npm
       # Before installing, so a test version headed for staging or master fails in seconds.
       - name: Stable CLI version before staging or master
         run: node scripts/check-release-version.mjs
