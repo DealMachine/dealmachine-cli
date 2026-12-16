@@ -25,6 +25,9 @@ import {
   propertiesGet,
   propertiesIds,
   propertiesExport,
+  propertiesMailingAddressSet,
+  propertiesMailingAddressUseForMail,
+  propertiesMailingAddressRemove,
 } from './commands/properties.js';
 import {
   peopleSearch,
@@ -697,7 +700,20 @@ const internationalOwnerHelp = `
 International Owner: use international_owner in --body filters.
   true: foreign mailing addresses (Canada and other countries).
   false: only addresses without a foreign indicator. Omit for Any.
-  Source: MailingForeignAddressInd; US territories are excluded.`;
+  Source: MailingForeignAddressInd; US territories are excluded.
+
+Out of County Owner: use has_out_of_county_owners in --body filters.
+  true: none of the counties the owner's mailing ZIP covers is the
+  property's county.
+  false: the same county, or a mailing ZIP that cannot be placed in a
+  county (blank, foreign or unknown). Omit for Any. Available when
+  dm filters --source-type properties lists it for your workspace.`;
+
+const activeLienHelp = `
+Has Active Lien: use has_active_lien in --body filters.
+  true: only properties with an active lien.
+  false: leave out properties with an active lien. Released or satisfied liens do not count.
+  Omit for Any.`;
 
 const propertiesCmd = program
   .command('properties')
@@ -733,6 +749,7 @@ Examples:
   dm properties search --saved-search <id> --estimate-cost      Run a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesSearch(options);
   });
@@ -761,6 +778,7 @@ Examples:
   dm properties count --saved-search <id>                Count a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesCount(options);
   });
@@ -807,6 +825,78 @@ Examples:
     await propertiesIds({ ...options, ids: ids.length > 0 ? ids : undefined });
   });
 
+const propertiesMailingAddressCmd = propertiesCmd
+  .command('mailing-address')
+  .description("Your team's own owner mailing address for a property");
+
+propertiesMailingAddressCmd
+  .command('set <property_id>')
+  .description('Save the owner mailing address your team uses for a property')
+  .option('--address-line-1 <text>', 'Street address')
+  .option('--address-line-2 <text>', 'Unit, suite or apartment')
+  .option('--city <city>', 'City')
+  .option('--state <code>', 'Two-letter state code')
+  .option('--zip <zip>', 'Five-digit ZIP code, or ZIP+4 such as 12345-6789')
+  .option('--save-unvalidated', 'Save the address as entered when USPS cannot confirm it')
+  .option('--use-for-mail', 'Use this address for mail and exports in place of the DealMachine one')
+  .option('--no-use-for-mail', 'Save it but keep mail and exports on the DealMachine address')
+  .option('--body <json>', 'Request body as JSON string')
+  .option('-f, --file <path>', 'Read request body from a JSON file')
+  .option('--dry-run', 'Preview the address that would be saved without making changes')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm properties mailing-address set prop_12345 --address-line-1 "500 Oak Ave" --city Dallas --state TX --zip 75201
+  dm properties mailing-address set prop_12345 --body '{"address_line_1":"500 Oak Ave","city":"Dallas","state":"TX","zip":"75201"}'
+  echo '{"address_line_1":"500 Oak Ave","city":"Dallas","state":"TX","zip":"75201"}' | dm properties mailing-address set prop_12345
+
+The address is checked with USPS and saved as USPS standardizes it. If USPS cannot confirm it
+or cannot be reached, nothing is saved; run the same Command again with --save-unvalidated to
+keep it as entered. Flags override fields from --body or -f.`
+  )
+  .action(async (propertyId, options) => {
+    await propertiesMailingAddressSet(propertyId, options);
+  });
+
+propertiesMailingAddressCmd
+  .command('remove <property_id>')
+  .description("Remove your team's owner mailing address for a property")
+  .option('--dry-run', 'Preview what would be removed without making changes')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm properties mailing-address remove prop_12345
+  dm properties mailing-address remove prop_12345 --dry-run
+
+Mail and exports go back to the DealMachine owner mailing address.`
+  )
+  .action(async (propertyId, options) => {
+    await propertiesMailingAddressRemove(propertyId, options);
+  });
+
+propertiesMailingAddressCmd
+  .command('use-for-mail <property_id> <setting>')
+  .description('Switch the saved owner mailing address on or off for mail and exports (on|off)')
+  .option('--dry-run', 'Preview the change without making it')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm properties mailing-address use-for-mail prop_12345 on
+  dm properties mailing-address use-for-mail prop_12345 off
+
+Only the switch changes. The address is not checked with USPS again and is not re-saved.
+Needs an address already added for the property.`
+  )
+  .action(async (propertyId, setting, options) => {
+    await propertiesMailingAddressUseForMail(propertyId, setting, options);
+  });
+
 const propertiesExportCommand = propertiesCmd
   .command('export')
   .description('Export property-owner contacts as CSV by default (up to 1,000,000 records)')
@@ -851,6 +941,7 @@ Examples:
   dm properties export --saved-search <id> --require-phone      Export a saved search`
   )
   .addHelpText('after', internationalOwnerHelp)
+  .addHelpText('after', activeLienHelp)
   .action(async (options) => {
     await propertiesExport(options);
   });
@@ -1155,6 +1246,7 @@ Examples:
 
 Note: Building is async. Poll status with: dm lists get list_abc123`
   )
+  .addHelpText('after', activeLienHelp)
   .action(async (id, options) => {
     await listsBuild(id, options);
   });
