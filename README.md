@@ -810,10 +810,16 @@ Output includes subject property details, value estimation with confidence inter
 
 #### `dm map picture [property_ids...]`
 
-Draw a map and save it as a PNG: properties or a property list as dots, pins with labels, a
-distance circle, or counties, ZIP codes or school districts colored by DealMachine data. It reads
-where things are and spends no credits. Use it to show someone a map when they are chatting with an
-agent and not looking at the app; an agent that can read images can open the saved file.
+Draw a map and save it as a PNG, an interactive HTML page or both: properties, a property list or
+the matches of a search as dots, pins with labels, a distance circle, or counties, ZIP codes or
+school districts colored by DealMachine data. It reads where things are and spends no credits. Use
+it to show someone a map when they are chatting with an agent and not looking at the app; an agent
+that can read images can open the saved PNG.
+
+Colored regions come back with their numbers: the highest and lowest regions, or how many regions
+each category leads, printed under the map and in `--json`. The page (`--html`) is one file that
+opens in any browser: zoom and drag the map, hover or tap a region for its numbers, and sort or
+search a table of every region. It needs no sign-in, so share it like any file.
 
 ```bash
 # The properties on a list, opened once saved
@@ -828,16 +834,25 @@ dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82
 # Every county in the country colored by absentee owners
 dm map picture --color-by absentee
 
+# A saved search's matches as an interactive page, opened in the browser
+dm map picture --saved-search <id> --html --open
+
+# A search written out, the same JSON dm properties count takes, as a PNG and a page
+dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filters":[{"filter_id":"has_absentee_owners","value":true}]}' --html --png --out south-tampa
+
 # Pins and a three mile circle on satellite
 dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
 
-# For an agent: the saved file and what was drawn
+# For an agent: the saved file, what was drawn and the numbers
 dm map picture --list <listId> --json
 ```
 
 | Option                           | Description                                                                 |
 | -------------------------------- | --------------------------------------------------------------------------- |
 | `--list <id>`                    | Draw the properties on a property list (up to 5,000)                        |
+| `--search <json>`                | Draw the properties a search matches (up to 5,000); the JSON `dm properties count --body` takes |
+| `--search-file <path>`           | Read that search from a JSON file                                           |
+| `--saved-search <id>`            | Draw the properties a saved search matches                                  |
 | `--color-by <measure>`           | `party`, `lean`, `absentee`, `vacant`, `high_equity` or `home_value`        |
 | `--regions <kind>`               | `county` (default), `zip` or `school`                                       |
 | `--state <state>`                | The state to color, such as `FL`. Needed for `zip` and `school`             |
@@ -850,12 +865,15 @@ dm map picture --list <listId> --json
 | `--width <px>`, `--height <px>`  | From 320 to 1280 (default: 1024 by 640)                                     |
 | `--scale <1\|2>`                 | Pixel density; 2 (the default) is sharp on a high-resolution screen         |
 | `--style <style>`                | `streets` (default) or `satellite`                                          |
-| `-o, --out <path>`               | Where to save it (default: `map.png`, or `map-2.png` and on when taken)     |
-| `--open`                         | Open the picture once it is saved                                           |
+| `--html`                         | Save the interactive page in place of the PNG                               |
+| `--png`                          | With `--html`, save the PNG too, under the same name                        |
+| `-o, --out <path>`               | Where to save it (default: `map.png` or `map.html`, then `map-2` and on when taken) |
+| `--open`                         | Open what was saved, the page when there is one                             |
 | `--body <json>`, `-f <path>`     | Send a request body as written instead of the flags                         |
-| `--json`                         | Output as JSON, with the saved `file` path in place of the picture data     |
+| `--json`                         | Output as JSON, with the saved `file` and `files` paths in place of the picture and page |
 
-`party` and `lean` come from people data and need premium filters. Map pictures are being
+A search draws up to 5,000 of its matches and says how many it matched in all. `party` and
+`lean` come from people data and need premium filters. Map pictures are being
 released with Map layers; an account without them is told they are not on yet.
 
 ---

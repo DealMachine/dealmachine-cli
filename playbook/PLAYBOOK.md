@@ -267,15 +267,17 @@ to `dm enrich name --city <place-id>`.
 **Interventions:**
 
 1. Draw it with `dm map picture ... --json`. It spends no credits.
-2. Read the saved `file` (a PNG) and show it to the user, or tell them where it is. Add `--open` when they are on this computer and want it opened.
-3. Say in a sentence what the map shows, using `regions.covers` and the key, or `properties.drawn` and `properties.without_location`.
-4. To show a search, get its property IDs first (`dm properties ids` or a list), then pass them or `--list <id>`.
+2. Pick the format by what the person will do with it. A PNG (the default) you can read and show in the chat. Add `--html` for an interactive page they open in a browser to zoom, hover regions and read a table of every region; add `--html --png` for both. Add `--open` when they are on this computer.
+3. Say what the map shows, with its numbers: `regions.covers` and the key, the first few of `regions.highest` and `regions.lowest` (or `regions.categories`), and `properties.drawn` (with `properties.matched` when a search matched more than 5,000).
+4. To map a search, pass it with `--search '<json>'` (the JSON `dm properties count --body` takes) or `--saved-search <id>`. No property IDs needed.
 5. Coloring by `party` or `lean` needs premium filters; a 403 `premium_filters_required` means offer the other measures or an upgrade.
    **Examples:**
 
 - "Map my absentee list" → `dm map picture --list <listId> --json`
 - "Which ZIP codes around Tampa have the highest home values?" → `dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10 --json`
 - "Show vacancy by county across the country" → `dm map picture --color-by vacant --json`
+- "Map my saved search so I can zoom around" → `dm map picture --saved-search <id> --html --open --json`
+- "Map absentee owners in 33606" → `dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filters":[{"filter_id":"has_absentee_owners","value":true}]}' --json`
 - "Draw a 3 mile circle around 27.95, -82.46" → `dm map picture --circle 27.95,-82.46,3 --pin 27.95,-82.46,"Subject" --json`
 
 ### State DM10: List Management
@@ -518,6 +520,9 @@ Always run the free count first and confirm before large exports.
 | "school districts in Ohio by vacancy"         | `dm map picture --color-by vacant --regions school --state OH --json`    |
 | "absentee owners by county, whole country"    | `dm map picture --color-by absentee --json`                              |
 | "satellite map with a 2 mile circle"          | `dm map picture --circle <lat>,<lng>,2 --style satellite --json`         |
+| "map my saved search"                         | `dm map picture --saved-search <id> --json`                              |
+| "an interactive map I can zoom"               | add `--html` (or `--html --png` for both)                                |
+| "which counties have the most vacant homes"   | `dm map picture --color-by vacant --json`, then read `regions.highest`   |
 
 **Credit impact:** none. A map picture reads where things are and spends no credits.
 
@@ -625,8 +630,9 @@ dm properties ids --body '{"ids": ["prop_12345", "prop_67890"]}'
 ### Map pictures
 
 ```bash
-# A list, a few properties, or regions colored by DealMachine data, saved as a PNG (no credits)
+# A list, a few properties, a search, or regions colored by DealMachine data (no credits)
 dm map picture --list <listId> --json
+dm map picture --saved-search <id> --html --open
 dm map picture prop_12345 prop_67890 --out comps.png
 dm map picture --color-by home_value --regions zip --state FL
 dm map picture --pin 27.95,-82.46,"Subject" --circle 27.95,-82.46,3 --open

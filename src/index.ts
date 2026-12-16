@@ -983,12 +983,15 @@ Examples:
 
 const mapCmd = program
   .command('map')
-  .description('Draw maps as pictures: properties, lists, pins and regions colored by DealMachine data');
+  .description('Draw maps as pictures or interactive pages: properties, lists, searches, pins and regions colored by DealMachine data');
 
 mapCmd
   .command('picture [property_ids...]')
-  .description('Save a map as a PNG with properties, a list, pins, a circle or colored regions')
+  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, pins, a circle or colored regions')
   .option('--list <id>', 'Draw the properties on a property list (up to 5,000)')
+  .option('--search <json>', 'Draw the properties a search matches (up to 5,000), the JSON dm properties count --body takes')
+  .option('--search-file <path>', 'Read that search from a JSON file')
+  .option('--saved-search <id>', 'Draw the properties a saved search matches (see dm saved-searches list)')
   .option('--color-by <measure>', 'Color regions by party, lean, absentee, vacant, high_equity or home_value')
   .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county)')
   .option('--state <state>', 'The state to color, such as FL. Needed for zip and school')
@@ -1002,24 +1005,30 @@ mapCmd
   .option('--height <px>', 'Height from 320 to 1280 (default: 640)')
   .option('--scale <1|2>', 'Pixel density; 2 (the default) is sharp on a high-resolution screen')
   .option('--style <style>', 'streets (default) or satellite')
-  .option('-o, --out <path>', 'Where to save the PNG (default: map.png, or map-2.png and on if taken)')
-  .option('--open', 'Open the picture once it is saved')
+  .option('--html', 'Save an interactive page you open in a browser: zoom, hover a region for its numbers, and a table of every region')
+  .option('--png', 'Save the PNG too when --html is given')
+  .option('-o, --out <path>', 'Where to save it (default: map.png or map.html, then map-2 and on if taken)')
+  .option('--open', 'Open what was saved; the page when there is one')
   .option('--body <json>', 'Request body as JSON string')
   .option('-f, --file <path>', 'Read request body from a JSON file')
-  .option('--json', 'Output as JSON, with the saved file path in place of the picture data')
+  .option('--json', 'Output as JSON, with the saved file paths in place of the picture and page')
   .addHelpText(
     'after',
     `
 It reads where things are and spends no credits. Party and lean need premium filters.
+Colored regions come back with their numbers: the highest and lowest, or how many each
+category leads. --json has the ten highest and lowest; the page has every region.
 
 Examples:
   dm map picture --list <listId> --title "Absentee, high equity" --open
   dm map picture prop_12345 prop_67890 --out comps.png
+  dm map picture --saved-search <id> --html --open          A saved search's matches, as a page
+  dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filters":[{"filter_id":"has_absentee_owners","value":true}]}'
   dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10
   dm map picture --color-by absentee                       Every county in the country
-  dm map picture --color-by vacant --regions school --state OH
+  dm map picture --color-by vacant --regions school --state OH --html --png
   dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
-  dm map picture --list <listId> --json                     Saved file path and what was drawn`
+  dm map picture --list <listId> --json                     Saved file path, what was drawn and the numbers`
   )
   .action(async (propertyIds, options) => {
     await mapPicture(propertyIds || [], options);

@@ -1,30 +1,55 @@
 /**
- * Map picture command: draw properties, a list, pins, a circle or colored regions on a map and
- * save it as a PNG, so someone chatting with an agent can see the map without opening the app.
+ * Map picture command: draw properties, a list, a search, pins, a circle or colored regions on a
+ * map and save it as a PNG, an interactive HTML page or both, so someone chatting with an agent
+ * can see the map without opening the app. Colored regions come back with their numbers too.
  */
 
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import chalk from 'chalk';
 import open from 'open';
 
 import { apiRequest } from '../lib/client.js';
 import { createSpinner, parseRequestBody, printJson } from '../lib/output.js';
+import { requireSavedSearchUsed } from '../lib/searchProtocol.js';
 
 export const MAP_COLOR_BY = ['party', 'lean', 'absentee', 'vacant', 'high_equity', 'home_value'] as const;
 export const MAP_REGIONS = ['county', 'zip', 'school'] as const;
 
+/** How many of the highest and lowest regions the readable output lists; --json has all ten. */
+const LISTED_ENDS = 5;
+
 const REGION_WORDS: Record<string, string> = { county: 'counties', zip: 'ZIP codes', school: 'school districts' };
+
+type MapFormat = 'png' | 'html';
+
+interface RegionValue {
+  id: string;
+  name: string;
+  value: number | string;
+  text: string;
+}
 
 interface MapPictureResponse {
   data: {
-    image: { mime_type: string; base64: string; width: number; height: number };
+    saved_search_id?: string;
+    image?: { mime_type: string; base64: string; width: number; height: number };
+    page?: { mime_type: string; html: string; bytes: number };
     view: { latitude: number; longitude: number; zoom: number };
     bounds: { west: number; south: number; east: number; north: number };
     title: string | null;
-    properties: { requested: number; drawn: number; without_location: number };
+    properties: { requested: number; drawn: number; without_location: number; matched?: number | null };
     pins: number;
-    regions: { name: string; colored: number; covers: string; key: Record<string, unknown> } | null;
+    regions: {
+      name: string;
+      colored: number;
+      covers: string;
+      key: Record<string, unknown>;
+      measure?: string;
+      highest?: RegionValue[];
+      lowest?: RegionValue[];
+      categories?: Array<{ label: string; regions: number }>;
+    } | null;
     streets: boolean;
   };
 }
@@ -33,6 +58,9 @@ export interface MapPictureOptions {
   body?: string;
   file?: string;
   list?: string;
+  search?: string;
+  searchFile?: string;
+  savedSearch?: string;
   colorBy?: string;
   regions?: string;
   state?: string;
@@ -46,6 +74,8 @@ export interface MapPictureOptions {
   height?: string;
   scale?: string;
   style?: string;
+  png?: boolean;
+  html?: boolean;
   out?: string;
   open?: boolean;
   json?: boolean;
@@ -80,11 +110,53 @@ function whole(value: string | undefined, flag: string): number | undefined {
   return n;
 }
 
+/** What to save: a PNG unless --html asks for the page; both when --png and --html are given. */
+export function mapFormats(options: Pick<MapPictureOptions, 'png' | 'html'>): MapFormat[] {
+  if (options.html && options.png) return ['png', 'html'];
+  return options.html ? ['html'] : ['png'];
+}
+
+/** The search to map, from --search, --search-file or --saved-search. Only one of them. */
+function searchFrom(options: MapPictureOptions): Record<string, unknown> | undefined {
+  const given = [options.search, options.searchFile, options.savedSearch].filter((v) => v !== undefined);
+  if (given.length === 0) return undefined;
+  if (given.length > 1) fail('Use one of --search, --search-file or --saved-search.');
+
+  if (options.savedSearch !== undefined) {
+    const id = options.savedSearch.trim();
+    if (!id) fail('--saved-search needs a saved search ID.', 'Find one with: dm saved-searches list');
+    return { saved_search_id: id };
+  }
+  let text = options.search;
+  if (options.searchFile !== undefined) {
+    try {
+      text = readFileSync(options.searchFile, 'utf-8');
+    } catch (error) {
+      fail(`Could not read ${options.searchFile}: ${error instanceof Error ? error.message : 'unknown error'}`);
+    }
+  }
+  let search: unknown;
+  try {
+    search = JSON.parse(text ?? '');
+  } catch {
+    fail(`${options.search !== undefined ? '--search' : '--search-file'} is not JSON.`);
+  }
+  if (!search || typeof search !== 'object' || Array.isArray(search)) {
+    fail(
+      'A search is a JSON object, the same one dm properties count --body takes.',
+      `Example: --search '{"locations":[{"type":"zip_code","code":"33606"}]}'`
+    );
+  }
+  return search as Record<string, unknown>;
+}
+
 /** Builds the request from flags; `--body` or `-f` sends a request as written instead. */
 export function mapPictureRequest(propertyIds: string[], options: MapPictureOptions): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (propertyIds.length > 0) body.property_ids = propertyIds;
   if (options.list) body.list_id = options.list;
+  const search = searchFrom(options);
+  if (search) body.search = search;
 
   if (options.colorBy || options.regions || options.state) {
     if (!options.colorBy) fail(`--regions and --state need --color-by (${MAP_COLOR_BY.join(', ')}).`);
@@ -131,30 +203,82 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
 
   if (Object.keys(body).every((key) => ['title', 'width', 'height', 'scale', 'map_style'].includes(key))) {
     fail(
-      'Say what to draw: property IDs, --list, --color-by, --pin, --circle, --center with --zoom, or --bounds.',
+      'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --pin, --circle, --center with --zoom, or --bounds.',
       'Example: dm map picture --list <listId> --out tampa.png'
     );
   }
+  body.formats = mapFormats(options);
   return body;
 }
 
 /** `map.png`, or `map-2.png` and on when that name is taken; a name given with --out is used as is. */
-export function pictureFileName(out: string | undefined, taken: (path: string) => boolean = existsSync): string {
-  if (out) return resolve(out);
-  for (let n = 1; ; n += 1) {
-    const path = resolve(n === 1 ? 'map.png' : `map-${n}.png`);
-    if (!taken(path)) return path;
+export function pictureFileName(
+  out: string | undefined,
+  taken: (path: string) => boolean = existsSync,
+  extension: MapFormat = 'png'
+): string {
+  return mapFileNames(out, [extension], taken)[extension] as string;
+}
+
+/**
+ * Where each format is saved. One format: --out as given, or `map.<ext>` and then `map-2.<ext>`
+ * and on. Both: the two files share a name, so --out's extension is swapped for each and the
+ * numbering skips a name either file would take.
+ */
+export function mapFileNames(
+  out: string | undefined,
+  formats: MapFormat[],
+  taken: (path: string) => boolean = existsSync
+): Partial<Record<MapFormat, string>> {
+  if (out) {
+    if (formats.length === 1) return { [formats[0]]: resolve(out) };
+    const stem = out.replace(/\.(png|html?)$/i, '');
+    return Object.fromEntries(formats.map((format) => [format, resolve(`${stem}.${format}`)]));
   }
+  for (let n = 1; ; n += 1) {
+    const stem = n === 1 ? 'map' : `map-${n}`;
+    const names = Object.fromEntries(formats.map((format) => [format, resolve(`${stem}.${format}`)]));
+    if (!Object.values(names).some((path) => taken(path))) return names;
+  }
+}
+
+function regionLines(regions: NonNullable<MapPictureResponse['data']['regions']>): string[] {
+  const lines = [`Colored ${regions.colored.toLocaleString()} of ${regions.covers}`];
+  const key = regions.key as { kind?: string; label?: string; low?: string; high?: string };
+  if (key.kind === 'ramp' && key.low && key.high) lines.push(`${key.label ?? 'Key'}: ${key.low} to ${key.high}`);
+
+  const list = (label: string, rows: RegionValue[] | undefined) => {
+    const shown = (rows ?? []).slice(0, LISTED_ENDS);
+    if (shown.length === 0) return;
+    lines.push(chalk.cyan(label));
+    const pad = Math.max(...shown.map((row) => row.name.length));
+    shown.forEach((row, i) => lines.push(`  ${i + 1}. ${row.name.padEnd(pad)}  ${row.text}`));
+  };
+  list('Highest', regions.highest);
+  list('Lowest', regions.lowest);
+
+  if (regions.categories && regions.categories.length > 0) {
+    // "88 counties in Ohio" gives the word for the regions: counties, ZIP codes, school districts.
+    const many = regions.covers.replace(/^[\d,]+\s+/, '').split(' in ')[0] || 'regions';
+    lines.push(chalk.cyan(key.label ?? 'Leading'));
+    const pad = Math.max(...regions.categories.map((category) => category.label.length));
+    const width = Math.max(...regions.categories.map((category) => category.regions.toLocaleString().length));
+    for (const category of regions.categories) {
+      lines.push(`  ${category.label.padEnd(pad)}  ${category.regions.toLocaleString().padStart(width)} ${many}`);
+    }
+  }
+  return lines;
 }
 
 function describe(data: MapPictureResponse['data']): string[] {
   const lines: string[] = [];
-  if (data.regions) {
-    lines.push(`Colored ${data.regions.colored.toLocaleString()} of ${data.regions.covers}`);
-    const key = data.regions.key as { kind?: string; label?: string; low?: string; high?: string };
-    if (key.kind === 'ramp' && key.low && key.high) lines.push(`${key.label ?? 'Key'}: ${key.low} to ${key.high}`);
-  }
-  if (data.properties.requested > 0) {
+  if (data.regions) lines.push(...regionLines(data.regions));
+  const { matched } = data.properties;
+  if (matched != null && matched > data.properties.requested) {
+    lines.push(
+      `${data.properties.drawn.toLocaleString()} of ${matched.toLocaleString()} matching properties drawn (a map holds ${data.properties.requested.toLocaleString()})`
+    );
+  } else if (data.properties.requested > 0) {
     let line = `${data.properties.drawn.toLocaleString()} of ${data.properties.requested.toLocaleString()} properties drawn`;
     if (data.properties.without_location > 0) {
       line += `, ${data.properties.without_location.toLocaleString()} have no location on file`;
@@ -169,6 +293,7 @@ function describe(data: MapPictureResponse['data']): string[] {
 export async function mapPicture(propertyIds: string[], options: MapPictureOptions): Promise<void> {
   const body =
     options.body || options.file ? await parseRequestBody(options) : mapPictureRequest(propertyIds, options);
+  if ((options.body || options.file) && (options.html || options.png)) body.formats = mapFormats(options);
 
   const spinner = createSpinner('Drawing the map...').start();
   const response = await apiRequest<MapPictureResponse>('/map/picture', {
@@ -183,17 +308,38 @@ export async function mapPicture(propertyIds: string[], options: MapPictureOptio
   });
   spinner.stop();
 
-  const { image, ...rest } = response.data;
-  const path = pictureFileName(options.out);
-  writeFileSync(path, Buffer.from(image.base64, 'base64'));
+  const search = body.search as { saved_search_id?: unknown } | undefined;
+  if (typeof search?.saved_search_id === 'string') {
+    requireSavedSearchUsed({ saved_search_id: search.saved_search_id }, response);
+  }
+
+  const { image, page, ...rest } = response.data;
+  const saved: MapFormat[] = [...(image ? ['png' as const] : []), ...(page ? ['html' as const] : [])];
+  if (saved.length === 0) fail('The API sent back no picture or page.');
+  const files = mapFileNames(options.out, saved);
+  if (image && files.png) writeFileSync(files.png, Buffer.from(image.base64, 'base64'));
+  if (page && files.html) writeFileSync(files.html, page.html, 'utf-8');
+  // The page is the better thing to open when there is one: it zooms and lists every number.
+  const main = (files.html ?? files.png) as string;
 
   if (options.json) {
-    printJson({ data: { file: path, image: { mime_type: image.mime_type, width: image.width, height: image.height }, ...rest } });
+    printJson({
+      data: {
+        file: main,
+        files,
+        ...(image ? { image: { mime_type: image.mime_type, width: image.width, height: image.height } } : {}),
+        ...(page ? { page: { mime_type: page.mime_type, bytes: page.bytes } } : {}),
+        ...rest,
+      },
+    });
   } else {
     console.log(chalk.bold(rest.title ?? 'Map'));
     for (const line of describe(response.data)) console.log(`  ${line}`);
-    console.log(`  Saved ${chalk.cyan(path)} (${image.width}x${image.height})`);
+    if (image && files.png) console.log(`  Saved ${chalk.cyan(files.png)} (${image.width}x${image.height})`);
+    if (page && files.html) {
+      console.log(`  Saved ${chalk.cyan(files.html)}, an interactive map to open in a browser`);
+    }
   }
 
-  if (options.open) await open(path);
+  if (options.open) await open(main);
 }
