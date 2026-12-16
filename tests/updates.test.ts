@@ -188,6 +188,17 @@ describe('after a Command', () => {
     expect(out).toEqual([]);
   });
 
+  it('says so at most once a day, however many Commands run', async () => {
+    const start = Date.parse('2026-12-16T12:00:00Z');
+    writeUpdateCache({ checkedAt: new Date(start).toISOString(), latest: newer });
+    await afterCommand({}, start);
+    await afterCommand({}, start + 60_000);
+    await afterCommand({}, start + 23 * 60 * 60 * 1000);
+    expect(err.filter((line) => line.includes(`${newer} is out`))).toHaveLength(1);
+    await afterCommand({}, start + 25 * 60 * 60 * 1000);
+    expect(err.filter((line) => line.includes(`${newer} is out`))).toHaveLength(2);
+  });
+
   it('stays quiet for --json, for an up to date CLI and when notices are turned off', async () => {
     writeUpdateCache({ checkedAt: new Date().toISOString(), latest: newer });
     await afterCommand({ json: true });

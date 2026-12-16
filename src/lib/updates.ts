@@ -24,7 +24,12 @@ export interface UpdateCache {
   latest?: string;
   /** The newest version the person was already asked about, so they are asked once. */
   askedAbout?: string;
+  /** When a Command last said a newer version is out, so it says so at most once a day. */
+  notifiedAt?: string;
 }
+
+/** A Command says a newer version is out at most once in this long. */
+export const NOTICE_EVERY_MS = 24 * 60 * 60 * 1000;
 
 function cacheFile(): string {
   return path.join(os.homedir(), '.dealmachine', 'update-check.json');

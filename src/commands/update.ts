@@ -13,6 +13,7 @@ import {
   detectInstall,
   fetchLatestVersion,
   isNewer,
+  NOTICE_EVERY_MS,
   readUpdateCache,
   updateNoticeLine,
   updateNoticesOff,
@@ -67,11 +68,12 @@ function status(latest: string, install: InstallInfo) {
 }
 
 /** Runs the package manager's own update. Returns whether it worked. */
-export function runUpdate(install: InstallInfo, latest: string): boolean {
+export function runUpdate(install: InstallInfo, latest: string, options: { json?: boolean } = {}): boolean {
   if (!install.command) return false;
   console.error(chalk.dim(`Running ${commandText(install.command)}`));
   const result = spawnSync(install.command.file, install.command.args, {
-    stdio: 'inherit',
+    // With --json, the package manager's own output goes to stderr so stdout stays one JSON answer.
+    stdio: options.json ? ['inherit', 2, 2] : 'inherit',
     shell: process.platform === 'win32',
   });
   if (result.status !== 0) {
@@ -139,30 +141,30 @@ export async function update(options: UpdateOptions): Promise<void> {
     }
   }
 
-  const worked = runUpdate(install, latest);
+  const worked = runUpdate(install, latest, { json: options.json });
   if (options.json) printJson({ ...answer, updated: worked });
   if (!worked) process.exitCode = 1;
 }
 
 /**
- * After a Command: a person at a terminal is asked once per new version whether to update;
- * otherwise one line on stderr says a newer version is out.
+ * After a Command, at most once a day: a person at a terminal is asked once per new version
+ * whether to update; otherwise one line on stderr says a newer version is out.
  */
-export async function afterCommand(options: { json?: boolean }): Promise<void> {
+export async function afterCommand(options: { json?: boolean }, now = Date.now()): Promise<void> {
   if (updateNoticesOff() || isQuiet()) return;
   const cache = readUpdateCache();
   if (!isNewer(cache.latest)) return;
   const latest = cache.latest;
-  if (isNonInteractive(options)) {
-    if (options.json) return;
+  if (options.json && isNonInteractive(options)) return;
+  const notifiedAt = cache.notifiedAt ? Date.parse(cache.notifiedAt) : Number.NaN;
+  if (Number.isFinite(notifiedAt) && now - notifiedAt < NOTICE_EVERY_MS) return;
+  const notified = { ...cache, notifiedAt: new Date(now).toISOString() };
+  if (isNonInteractive(options) || cache.askedAbout === latest) {
+    writeUpdateCache(notified);
     console.error(chalk.yellow(updateNoticeLine(latest)));
     return;
   }
-  if (cache.askedAbout === latest) {
-    console.error(chalk.yellow(updateNoticeLine(latest)));
-    return;
-  }
-  writeUpdateCache({ ...cache, askedAbout: latest });
+  writeUpdateCache({ ...notified, askedAbout: latest });
   const install = installInfo();
   console.error('');
   if (!install.command) {
