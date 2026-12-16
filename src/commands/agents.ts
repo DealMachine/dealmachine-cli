@@ -2,6 +2,7 @@
  * Agent bootstrap commands for using the DealMachine CLI from coding agents.
  */
 
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -307,16 +308,26 @@ export async function agentsInstallClaudeCode(options: AgentInstallOptions): Pro
         `A different DealMachine skill already exists at ${target}. Review it, then rerun with --force to replace it.`
       );
     }
+    if (
+      currentCustomQuery !== undefined &&
+      currentCustomQuery !== customQuerySkill.content &&
+      !options.force
+    ) {
+      throw new Error(
+        `A different DealMachine Custom Query skill already exists at ${customQueryTarget}. Review it, then rerun with --force to replace it.`
+      );
+    }
 
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: options.project ? 0o755 : 0o700 });
     const writeAtomically = (filePath: string, body: string) => {
       const temporary = path.join(
         path.dirname(filePath),
-        `.${path.basename(filePath)}.${process.pid}.tmp`
+        `.${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.tmp`
       );
       try {
         fs.writeFileSync(temporary, body, {
           encoding: 'utf-8',
+          flag: 'wx',
           mode: options.project ? 0o644 : 0o600,
         });
         fs.renameSync(temporary, filePath);
@@ -328,7 +339,7 @@ export async function agentsInstallClaudeCode(options: AgentInstallOptions): Pro
     writeAtomically(customQueryTarget, customQuerySkill.content);
 
     const result = {
-      status: current === undefined ? 'installed' : 'replaced',
+      status: current === undefined && currentCustomQuery === undefined ? 'installed' : 'replaced',
       agent: 'claude-code',
       scope,
       path: target,

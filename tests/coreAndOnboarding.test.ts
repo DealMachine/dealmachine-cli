@@ -207,6 +207,21 @@ describe('agent bootstrap, Playbook, and permission allowlist commands', () => {
     await agentsInstallClaudeCode({ json: true });
     expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ status: 'already_installed' });
 
+    fs.writeFileSync(customQueryTarget, '# Custom local edits\n', 'utf-8');
+    log.mockClear();
+    await agentsInstallClaudeCode({ json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      error: expect.stringContaining('--force'),
+    });
+    expect(process.exitCode).toBe(1);
+    expect(fs.readFileSync(customQueryTarget, 'utf-8')).toBe('# Custom local edits\n');
+    process.exitCode = undefined;
+
+    log.mockClear();
+    await agentsInstallClaudeCode({ json: true, force: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ status: 'replaced' });
+    expect(fs.readFileSync(customQueryTarget, 'utf-8')).toContain('## Custom Query Skill');
+
     log.mockClear();
     await agentsPermissions({ json: true });
     const allow = JSON.parse(String(log.mock.calls[0][0])).permissions.allow;
