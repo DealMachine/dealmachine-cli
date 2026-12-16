@@ -265,6 +265,25 @@ to `dm enrich name --city <place-id>`.
 - "CMA for 123 Main St within 3 miles, last year" → enrich address → `dm comps prop_xxx --radius 3 --timeframe 12months`
 - "Compare values of these 5 properties" → `dm comps prop_1 prop_2 prop_3 prop_4 prop_5 --json`
 
+### State DM9b: Show a Map
+
+**Symptoms:** User wants to see where things are: "show me these on a map", "map my list", "which ZIP codes have the most absentee owners", "draw a 3 mile circle around this address".
+**Interventions:**
+
+1. Draw it with `dm map picture ... --json`. It spends no credits.
+2. Pick the format by what the person will do with it. A PNG (the default) you can read and show in the chat. Add `--html` for an interactive page they open in a browser to zoom, hover regions and read a table of every region; add `--html --png` for both. Add `--open` when they are on this computer.
+3. Say what the map shows, with its numbers: `regions.covers` and the key, the first few of `regions.highest` and `regions.lowest` (or `regions.categories`), and `properties.drawn` (with `properties.matched` when a search matched more than 5,000).
+4. To map a search, pass it with `--search '<json>'` (the JSON `dm properties count --body` takes) or `--saved-search <id>`. No property IDs needed.
+5. Coloring by `party` or `lean` needs premium filters; a 403 `premium_filters_required` means offer the other measures or an upgrade.
+   **Examples:**
+
+- "Map my absentee list" → `dm map picture --list <listId> --json`
+- "Which ZIP codes around Tampa have the highest home values?" → `dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10 --json`
+- "Show vacancy by county across the country" → `dm map picture --color-by vacant --json`
+- "Map my saved search so I can zoom around" → `dm map picture --saved-search <id> --html --open --json`
+- "Map absentee owners in 33606" → `dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filters":[{"filter_id":"has_absentee_owners","value":true}]}' --json`
+- "Draw a 3 mile circle around 27.95, -82.46" → `dm map picture --circle 27.95,-82.46,3 --pin 27.95,-82.46,"Subject" --json`
+
 ### State DM10: List Management
 
 **Symptoms:** User wants to save, organize, or manage lists of properties or people.
@@ -495,6 +514,24 @@ Always run the free count first and confirm before large exports.
 
 ---
 
+### Map Request Translation
+
+| User Says                                     | CLI Command                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| "show these properties on a map"              | `dm map picture prop_111 prop_222 --json`                                |
+| "map my list"                                 | `dm map picture --list <listId> --json`                                  |
+| "color Florida ZIP codes by home value"       | `dm map picture --color-by home_value --regions zip --state FL --json`   |
+| "school districts in Ohio by vacancy"         | `dm map picture --color-by vacant --regions school --state OH --json`    |
+| "absentee owners by county, whole country"    | `dm map picture --color-by absentee --json`                              |
+| "satellite map with a 2 mile circle"          | `dm map picture --circle <lat>,<lng>,2 --style satellite --json`         |
+| "map my saved search"                         | `dm map picture --saved-search <id> --json`                              |
+| "an interactive map I can zoom"               | add `--html` (or `--html --png` for both)                                |
+| "which counties have the most vacant homes"   | `dm map picture --color-by vacant --json`, then read `regions.highest`   |
+
+**Credit impact:** none. A map picture reads where things are and spends no credits.
+
+---
+
 ## Credit System Reference
 
 ### What Costs Credits
@@ -563,6 +600,15 @@ dm whoami                       # Show auth status
 dm whoami --verify              # Verify credentials with API
 ```
 
+### Updating the CLI
+
+```bash
+dm update --check --json        # Is a newer CLI out? (update_available, latest_version)
+dm update --yes                 # Install it with the package manager that installed dm
+```
+
+When `update_available` is true, tell the person and offer to run `dm update --yes`.
+
 ### Account & Usage
 
 ```bash
@@ -592,6 +638,17 @@ dm properties get prop_12345 --json
 # Get multiple by IDs
 dm properties ids prop_12345 prop_67890
 dm properties ids --body '{"ids": ["prop_12345", "prop_67890"]}'
+```
+
+### Map pictures
+
+```bash
+# A list, a few properties, a search, or regions colored by DealMachine data (no credits)
+dm map picture --list <listId> --json
+dm map picture --saved-search <id> --html --open
+dm map picture prop_12345 prop_67890 --out comps.png
+dm map picture --color-by home_value --regions zip --state FL
+dm map picture --pin 27.95,-82.46,"Subject" --circle 27.95,-82.46,3 --open
 ```
 
 ### Comps (Comparable Sales)

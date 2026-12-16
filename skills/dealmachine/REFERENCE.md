@@ -70,6 +70,7 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 - `dm people search|count|get|ids|export`
 - `dm enrich address|latlng|apn|email|phone|name`
 - `dm comps`
+- `dm map picture` (a map saved as a PNG or an interactive page, with region numbers; no credits)
 - `dm addresses autocomplete|validate`
 - `dm phones dnc`
 

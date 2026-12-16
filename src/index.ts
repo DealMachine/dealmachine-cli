@@ -8,6 +8,8 @@ import { CLI_VERSION } from './version.js';
 import { login } from './commands/login.js';
 import { logout } from './commands/logout.js';
 import { whoami } from './commands/whoami.js';
+import { afterCommand, update } from './commands/update.js';
+import { refreshInBackgroundWhenStale } from './lib/updates.js';
 import { configGet, configSet, configPath } from './commands/config.js';
 import { isApiEnvironment } from './lib/config.js';
 import { account } from './commands/account.js';
@@ -51,6 +53,7 @@ import { activitySearch, activityGet } from './commands/activity.js';
 import { addressesValidate } from './commands/addresses.js';
 import { licenseAdd, licenseList, licenseRemove } from './commands/dev.js';
 import { comps } from './commands/comps.js';
+import { mapPicture } from './commands/map.js';
 import {
   addressesAutocomplete,
   locationsSearch,
@@ -191,9 +194,16 @@ program
     // Every Command reads its environment from DM_ENV, so `--env` on any Command picks that
     // environment's saved sign-in and API (APP-22684).
     const env = action.opts().env ?? program.opts().env;
-    if (env === undefined) return;
-    if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
-    process.env.DM_ENV = env;
+    if (env !== undefined) {
+      if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
+      process.env.DM_ENV = env;
+    }
+    if (!(action.name() === 'update' && action.parent === program)) refreshInBackgroundWhenStale();
+  })
+  .hook('postAction', async (_program, action) => {
+    // Says once a day's check found a newer CLI, after the Command's own output.
+    if (action.name() === 'update' && action.parent === program) return;
+    await afterCommand({ json: action.opts().json === true });
   })
   .addHelpText(
     'after',
@@ -400,6 +410,28 @@ Examples:
   )
   .action(async (options) => {
     await whoami(options);
+  });
+
+program
+  .command('update')
+  .description('Check for a newer DealMachine CLI and install it')
+  .option('--check', 'Only say whether a newer version is out')
+  .option('--json', 'Output as JSON')
+  .option('-y, --yes', 'Install without asking')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm update                              Ask, then install the newest version
+  dm update --check                      Only say whether a newer version is out
+  dm update --check --json               The same, for agents and scripts
+  dm update --yes                        Install without asking
+
+Once a day the CLI checks npm in the background and says when a newer version is out.
+Turn that off with DM_NO_UPDATE_NOTIFIER=1.`
+  )
+  .action(async (options) => {
+    await update(options);
   });
 
 program
@@ -990,6 +1022,63 @@ Examples:
   )
   .action(async (propertyIds, options) => {
     await comps(propertyIds || [], options);
+  });
+
+// ============================================================================
+// Map commands
+// ============================================================================
+
+const mapCmd = program
+  .command('map')
+  .description('Draw maps as pictures or interactive pages: properties, lists, searches, pins and regions colored by DealMachine data');
+
+mapCmd
+  .command('picture [property_ids...]')
+  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, pins, a circle or colored regions')
+  .option('--list <id>', 'Draw the properties on a property list (up to 5,000)')
+  .option('--search <json>', 'Draw the properties a search matches (up to 5,000), the JSON dm properties count --body takes')
+  .option('--search-file <path>', 'Read that search from a JSON file')
+  .option('--saved-search <id>', 'Draw the properties a saved search matches (see dm saved-searches list)')
+  .option('--color-by <measure>', 'Color regions by party, lean, absentee, vacant, high_equity or home_value')
+  .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county)')
+  .option('--state <state>', 'The state to color, such as FL. Needed for zip and school')
+  .option('--pin <lat,lng[,label]>', 'Add a pin; repeat for more (up to 25)', (value: string, all: string[] = []) => [...all, value])
+  .option('--circle <lat,lng,miles>', 'Draw a distance circle')
+  .option('--center <lat,lng>', 'Center the map here instead of fitting what is drawn (with --zoom)')
+  .option('--zoom <n>', 'Zoom from 0 (the world) to 17 (a street), with --center')
+  .option('--bounds <west,south,east,north>', 'Show this area instead of fitting what is drawn')
+  .option('--title <text>', 'Title for the card in the top left')
+  .option('--width <px>', 'Width from 320 to 1280 (default: 1024)')
+  .option('--height <px>', 'Height from 320 to 1280 (default: 640)')
+  .option('--scale <1|2>', 'Pixel density; 2 (the default) is sharp on a high-resolution screen')
+  .option('--style <style>', 'streets (default) or satellite')
+  .option('--html', 'Save an interactive page you open in a browser: zoom, hover a region for its numbers, and a table of every region')
+  .option('--png', 'Save the PNG too when --html is given')
+  .option('-o, --out <path>', 'Where to save it (default: map.png or map.html, then map-2 and on if taken)')
+  .option('--open', 'Open what was saved; the page when there is one')
+  .option('--body <json>', 'Request body as JSON string')
+  .option('-f, --file <path>', 'Read request body from a JSON file')
+  .option('--json', 'Output as JSON, with the saved file paths in place of the picture and page')
+  .addHelpText(
+    'after',
+    `
+It reads where things are and spends no credits. Party and lean need premium filters.
+Colored regions come back with their numbers: the highest and lowest, or how many each
+category leads. --json has the ten highest and lowest; the page has every region.
+
+Examples:
+  dm map picture --list <listId> --title "Absentee, high equity" --open
+  dm map picture prop_12345 prop_67890 --out comps.png
+  dm map picture --saved-search <id> --html --open          A saved search's matches, as a page
+  dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filters":[{"filter_id":"has_absentee_owners","value":true}]}'
+  dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10
+  dm map picture --color-by absentee                       Every county in the country
+  dm map picture --color-by vacant --regions school --state OH --html --png
+  dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
+  dm map picture --list <listId> --json                     Saved file path, what was drawn and the numbers`
+  )
+  .action(async (propertyIds, options) => {
+    await mapPicture(propertyIds || [], options);
   });
 
 // ============================================================================

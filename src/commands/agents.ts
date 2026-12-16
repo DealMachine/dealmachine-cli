@@ -59,6 +59,7 @@ dm agents install claude-code
 - Prefer \`--json\` for machine-readable output.
 - Prefer \`--quiet\` or \`DM_QUIET=1\` for non-interactive runs.
 - Check auth with \`dm whoami --verify --json\`. If auth fails, ask the user to run \`dm login\`.
+- Check for a newer CLI with \`dm update --check --json\`. When \`update_available\` is true, tell the person and offer to run \`dm update --yes\`.
 - Use request files or stdin for structured bodies instead of hand-editing long shell strings.
 
 ## People Lookup Routing
