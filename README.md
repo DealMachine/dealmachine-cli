@@ -359,6 +359,25 @@ dm whoami --verify      # Verify credentials against the API
 
 ---
 
+#### `dm update`
+
+Check for a newer DealMachine CLI and install it with the package manager that installed `dm` (npm, pnpm, yarn, bun or Volta). Once a day the CLI also checks npm in the background, then asks at the end of a Command whether to update (once per new version) or prints one line on stderr. `DM_NO_UPDATE_NOTIFIER=1` turns that off; it is always off in CI, with `--quiet` and with `--json`.
+
+```bash
+dm update               # Ask, then install the newest version
+dm update --check       # Only say whether a newer version is out
+dm update --check --json
+dm update --yes         # Install without asking
+```
+
+| Option        | Description                               |
+| ------------- | ----------------------------------------- |
+| `--check`     | Only say whether a newer version is out   |
+| `--json`      | Output as JSON                            |
+| `-y, --yes`   | Install without asking                    |
+
+---
+
 ### Config Commands
 
 #### `dm config get [key]`

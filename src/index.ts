@@ -8,6 +8,8 @@ import { CLI_VERSION } from './version.js';
 import { login } from './commands/login.js';
 import { logout } from './commands/logout.js';
 import { whoami } from './commands/whoami.js';
+import { afterCommand, update } from './commands/update.js';
+import { refreshInBackgroundWhenStale } from './lib/updates.js';
 import { configGet, configSet, configPath } from './commands/config.js';
 import { isApiEnvironment } from './lib/config.js';
 import { account } from './commands/account.js';
@@ -191,9 +193,16 @@ program
     // Every Command reads its environment from DM_ENV, so `--env` on any Command picks that
     // environment's saved sign-in and API (APP-22684).
     const env = action.opts().env ?? program.opts().env;
-    if (env === undefined) return;
-    if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
-    process.env.DM_ENV = env;
+    if (env !== undefined) {
+      if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
+      process.env.DM_ENV = env;
+    }
+    if (!(action.name() === 'update' && action.parent === program)) refreshInBackgroundWhenStale();
+  })
+  .hook('postAction', async (_program, action) => {
+    // Says once a day's check found a newer CLI, after the Command's own output.
+    if (action.name() === 'update' && action.parent === program) return;
+    await afterCommand({ json: action.opts().json === true });
   })
   .addHelpText(
     'after',
@@ -385,6 +394,28 @@ Examples:
   )
   .action(async (options) => {
     await whoami(options);
+  });
+
+program
+  .command('update')
+  .description('Check for a newer DealMachine CLI and install it')
+  .option('--check', 'Only say whether a newer version is out')
+  .option('--json', 'Output as JSON')
+  .option('-y, --yes', 'Install without asking')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm update                              Ask, then install the newest version
+  dm update --check                      Only say whether a newer version is out
+  dm update --check --json               The same, for agents and scripts
+  dm update --yes                        Install without asking
+
+Once a day the CLI checks npm in the background and says when a newer version is out.
+Turn that off with DM_NO_UPDATE_NOTIFIER=1.`
+  )
+  .action(async (options) => {
+    await update(options);
   });
 
 program

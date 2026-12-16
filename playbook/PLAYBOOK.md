@@ -596,6 +596,15 @@ dm whoami                       # Show auth status
 dm whoami --verify              # Verify credentials with API
 ```
 
+### Updating the CLI
+
+```bash
+dm update --check --json        # Is a newer CLI out? (update_available, latest_version)
+dm update --yes                 # Install it with the package manager that installed dm
+```
+
+When `update_available` is true, tell the person and offer to run `dm update --yes`.
+
 ### Account & Usage
 
 ```bash
