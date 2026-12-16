@@ -173,12 +173,16 @@ describe('dm update', () => {
 
 describe('after a Command', () => {
   const vitest = process.env.VITEST;
+  const ci = process.env.CI;
   beforeEach(() => {
-    // Notices stay off in tests unless a test asks for them.
+    // Notices stay off in tests and in CI unless a test asks for them.
     delete process.env.VITEST;
+    delete process.env.CI;
   });
   afterEach(() => {
     process.env.VITEST = vitest;
+    if (ci === undefined) delete process.env.CI;
+    else process.env.CI = ci;
   });
 
   it('says on stderr that a newer version is out, from the saved daily check', async () => {
