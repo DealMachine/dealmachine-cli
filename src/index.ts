@@ -17,6 +17,7 @@ import {
   agentsInstallClaudeCode,
   agentsPermissions,
   agentsPlaybook,
+  agentsSkill,
 } from './commands/agents.js';
 import { checkout, plans, signup } from './commands/onboarding.js';
 import {
@@ -236,9 +237,9 @@ Examples:
   dm agents                              Print concise agent usage guidance
   dm agents guide --json                 Print agent guidance as JSON
   dm agents playbook                     Print the full DealMachine Playbook
-  dm agents install claude-code          Install the Playbook for Claude Code
-  dm agents permissions                  Print a safe Claude Code allowlist
-  dm agents skill                        Alias for dm agents playbook`
+  dm agents skill custom-query           Print the DealMachine Custom Query skill
+  dm agents install claude-code          Install the Playbook and Custom Query skill for Claude Code
+  dm agents permissions                  Print a safe Claude Code allowlist`
   )
   .action(async (options: { json?: boolean }) => {
     await agentsGuide({ ...options, json: options.json || agentsCmd.opts().json });
@@ -261,7 +262,6 @@ Examples:
 
 agentsCmd
   .command('playbook')
-  .alias('skill')
   .description('Print the bundled DealMachine Playbook for agent workflows')
   .option('--json', 'Output as JSON')
   .addHelpText(
@@ -269,11 +269,27 @@ agentsCmd
     `
 Examples:
   dm agents playbook                     Print the full Playbook Markdown
-  dm agents playbook --json              Print the Playbook as JSON
-  dm agents skill                        Alias for dm agents playbook`
+  dm agents playbook --json              Print the Playbook as JSON`
   )
   .action(async (options: { json?: boolean }) => {
     await agentsPlaybook({ ...options, json: options.json || agentsCmd.opts().json });
+  });
+
+agentsCmd
+  .command('skill [name]')
+  .description('Print a bundled agent skill (default: dealmachine playbook; also: custom-query, list)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm agents skill                        Print the full DealMachine Playbook
+  dm agents skill custom-query           Print the DealMachine Custom Query skill for MCP agents
+  dm agents skill custom-query --json    Print the Custom Query skill as JSON
+  dm agents skill list                   List bundled agent skills`
+  )
+  .action(async (name: string | undefined, options: { json?: boolean }) => {
+    await agentsSkill(name, { ...options, json: options.json || agentsCmd.opts().json });
   });
 
 agentsCmd

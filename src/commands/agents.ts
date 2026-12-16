@@ -18,6 +18,9 @@ interface AgentInstallOptions extends AgentOptions {
 }
 
 const PLAYBOOK_FILE_NAME = 'dealmachine-playbook.md';
+const CUSTOM_QUERY_SKILL_FILE_NAME = 'custom-query-skill.md';
+
+export const BUNDLED_AGENT_SKILLS = ['dealmachine', 'custom-query'] as const;
 
 export const CLAUDE_CODE_PERMISSION_ALLOWLIST = [
   'Bash(dm agents)',
@@ -91,6 +94,7 @@ dm people count -f query.json --json
 \`\`\`bash
 dm agents guide --json
 dm agents playbook
+dm agents skill custom-query
 dm agents install claude-code
 dm agents permissions --json
 dm filters --source-type properties --json
@@ -126,6 +130,34 @@ function loadPlaybook(): { content: string; path: string } {
 
   throw new Error(
     `Could not find the DealMachine Playbook. Rebuild the CLI with "npm run build" from the CLI repository and try again.`
+  );
+}
+
+function getCustomQuerySkillCandidates(): string[] {
+  const currentFile = fileURLToPath(import.meta.url);
+  const currentDir = path.dirname(currentFile);
+
+  return Array.from(
+    new Set([
+      path.resolve(currentDir, '../agents', CUSTOM_QUERY_SKILL_FILE_NAME),
+      path.resolve(currentDir, '../../dist/agents', CUSTOM_QUERY_SKILL_FILE_NAME),
+      path.resolve(currentDir, '../../skills/dealmachine/CUSTOM_QUERY.md'),
+    ])
+  );
+}
+
+function loadCustomQuerySkill(): { content: string; path: string } {
+  for (const candidate of getCustomQuerySkillCandidates()) {
+    if (fs.existsSync(candidate)) {
+      return {
+        content: fs.readFileSync(candidate, 'utf-8'),
+        path: candidate,
+      };
+    }
+  }
+
+  throw new Error(
+    `Could not find the DealMachine Custom Query skill. Rebuild the CLI with "npm run build" from the CLI repository and try again.`
   );
 }
 
@@ -191,39 +223,109 @@ export async function agentsPlaybook(options: AgentOptions): Promise<void> {
   }
 }
 
+export async function agentsSkill(name: string | undefined, options: AgentOptions): Promise<void> {
+  const requested = name?.trim().toLowerCase();
+  if (!requested || requested === 'dealmachine' || requested === 'playbook') {
+    await agentsPlaybook(options);
+    return;
+  }
+
+  if (requested === 'list') {
+    const payload = {
+      skills: [
+        { name: 'dealmachine', description: 'Full DealMachine CLI and MCP research playbook' },
+        {
+          name: 'custom-query',
+          description:
+            'Custom Query skill for MCP agents using dealmachine_query_reference and dealmachine_query_sql',
+        },
+      ],
+    };
+    if (options.json) {
+      printJson(payload);
+      return;
+    }
+    for (const item of payload.skills) {
+      console.log(`${item.name} - ${item.description}`);
+    }
+    return;
+  }
+
+  if (requested === 'custom-query') {
+    try {
+      const skill = loadCustomQuerySkill();
+      if (options.json) {
+        printJson({
+          name: 'DealMachine Custom Query Skill',
+          skill: 'custom-query',
+          type: 'skill',
+          path: skill.path,
+          content: skill.content,
+        });
+        return;
+      }
+      console.log(skill.content);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Could not load the DealMachine Custom Query skill.';
+      if (options.json) printJson({ error: message });
+      else console.error(message);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  const message = `Unknown skill "${name}". Supported skills: ${BUNDLED_AGENT_SKILLS.join(', ')}`;
+  if (options.json) printJson({ error: message });
+  else console.error(message);
+  process.exitCode = 1;
+}
+
 export async function agentsInstallClaudeCode(options: AgentInstallOptions): Promise<void> {
   try {
     const playbook = loadPlaybook();
     validatePlaybook(playbook.content);
+    const customQuerySkill = loadCustomQuerySkill();
 
     const target = getClaudeSkillTarget(Boolean(options.project));
+    const customQueryTarget = path.join(path.dirname(target), 'CUSTOM_QUERY.md');
     const scope = options.project ? 'project' : 'personal';
     const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf-8') : undefined;
+    const currentCustomQuery = fs.existsSync(customQueryTarget)
+      ? fs.readFileSync(customQueryTarget, 'utf-8')
+      : undefined;
 
-    if (current === playbook.content) {
+    if (current === playbook.content && currentCustomQuery === customQuerySkill.content) {
       const result = { status: 'already_installed', agent: 'claude-code', scope, path: target };
       if (options.json) printJson(result);
       else console.log(`DealMachine Playbook is already installed at ${target}`);
       return;
     }
 
-    if (current !== undefined && !options.force) {
+    if (current !== undefined && current !== playbook.content && !options.force) {
       throw new Error(
         `A different DealMachine skill already exists at ${target}. Review it, then rerun with --force to replace it.`
       );
     }
 
     fs.mkdirSync(path.dirname(target), { recursive: true, mode: options.project ? 0o755 : 0o700 });
-    const temporary = path.join(path.dirname(target), `.SKILL.md.${process.pid}.tmp`);
-    try {
-      fs.writeFileSync(temporary, playbook.content, {
-        encoding: 'utf-8',
-        mode: options.project ? 0o644 : 0o600,
-      });
-      fs.renameSync(temporary, target);
-    } finally {
-      if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
-    }
+    const writeAtomically = (filePath: string, body: string) => {
+      const temporary = path.join(
+        path.dirname(filePath),
+        `.${path.basename(filePath)}.${process.pid}.tmp`
+      );
+      try {
+        fs.writeFileSync(temporary, body, {
+          encoding: 'utf-8',
+          mode: options.project ? 0o644 : 0o600,
+        });
+        fs.renameSync(temporary, filePath);
+      } finally {
+        if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+      }
+    };
+    writeAtomically(target, playbook.content);
+    writeAtomically(customQueryTarget, customQuerySkill.content);
 
     const result = {
       status: current === undefined ? 'installed' : 'replaced',

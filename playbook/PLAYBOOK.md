@@ -97,6 +97,10 @@ Before buying, show the exact plan, recurring price, currency, billing interval,
 - "save to a list...", "create a list...", "add to my list...", "show my lists...", "remove from list..."
 - Any mention of: DealMachine, dm CLI, property search, owner lookup, real estate data, property enrichment, comps, comparable sales
 
+### Custom Query via MCP (when enabled on the connected account)
+
+When connected to DealMachine's hosted MCP server (`https://mcp.dealmachine.com`) and the account exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use Custom Query for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls. Load the full Custom Query skill with the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook before writing queries.
+
 ---
 
 ## Core Principle

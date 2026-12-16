@@ -41,6 +41,14 @@ People export is available through the CLI.
 - `dealmachine_enrich_phone`
 - `dealmachine_enrich_name`
 
+### Custom Query (enabled accounts)
+
+Available dynamically on the hosted MCP server when Custom Query is enabled on the account. Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) or load the MCP `custom-query` prompt.
+
+- `dealmachine_query_reference`
+- `dealmachine_query_sql_validate`
+- `dealmachine_query_sql`
+
 ## CLI command map
 
 Run `dm <command> --help` for options and examples. Prefer `--json` for automation.
@@ -49,7 +57,7 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 
 - `dm login`
 - `dm whoami`, `dm usage`
-- `dm agents guide|playbook|permissions`
+- `dm agents guide|playbook|skill [name]|permissions`
 - `dm agents install claude-code` for native Claude Code skill installation
 
 ### Data discovery and research

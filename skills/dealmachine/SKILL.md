@@ -31,7 +31,7 @@ Use DealMachine to turn a user's sales, marketing, lead generation, or real esta
 
 Never ask the user to paste an API key into chat.
 
-Read [REFERENCE.md](REFERENCE.md) when you need the exact MCP Tool ID, CLI command group, or current interface coverage. The reference tracks DealMachine CLI and hosted MCP 0.3.0.
+Read [REFERENCE.md](REFERENCE.md) when you need the exact MCP Tool ID, CLI command group, or current interface coverage. Read [CUSTOM_QUERY.md](CUSTOM_QUERY.md) when your connected DealMachine MCP account exposes Custom Query tools (`dealmachine_query_reference`, `dealmachine_query_sql`). The reference tracks DealMachine CLI and hosted MCP 0.3.0.
 
 ## Start free
 
@@ -99,6 +99,11 @@ Ask one focused question only when a missing detail would materially change the 
 - Use the address, latitude and longitude, or APN enrichment tool for a property.
 - Use the email, phone, or name enrichment tool for a person.
 - Narrow name searches with a location.
+
+### Custom Query (when enabled on your account)
+
+- When your connected MCP server exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use them for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls.
+- Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) (or load the MCP `custom-query` prompt, or run `dm agents skill custom-query`) for verified investor field mappings, fixed-list label lookups, select-only pitfalls, location rules, joins, and credit-safe execution.
 
 ## Use the CLI
 

@@ -15,7 +15,7 @@ vi.mock('../src/lib/client.js', () => ({ apiRequest: mockApiRequest, formatDate:
 vi.mock('../src/lib/config.js', () => ({ readConfig: mockReadConfig, writeConfig: mockWriteConfig }));
 
 import { account } from '../src/commands/account.js';
-import { agentsGuide, agentsInstallClaudeCode, agentsPermissions, agentsPlaybook } from '../src/commands/agents.js';
+import { agentsGuide, agentsInstallClaudeCode, agentsPermissions, agentsPlaybook, agentsSkill } from '../src/commands/agents.js';
 import { checkout, plans, signup } from '../src/commands/onboarding.js';
 import { printJson, printTable, truncate } from '../src/lib/output.js';
 
@@ -160,6 +160,34 @@ describe('agent bootstrap, Playbook, and permission allowlist commands', () => {
     expect(playbookJson.content).toContain('A specific name always uses person enrichment, not People Search.');
     expect(playbookJson.content).toContain('allowed-tools:');
     expect(playbookJson.content).not.toContain('Bash(dm *)');
+    log.mockClear();
+    await agentsSkill('custom-query', { json: true });
+    const customQueryJson = JSON.parse(String(log.mock.calls[0][0]));
+    expect(customQueryJson).toMatchObject({
+      name: 'DealMachine Custom Query Skill',
+      skill: 'custom-query',
+      type: 'skill',
+    });
+    expect(customQueryJson.content).toContain('## Custom Query Skill');
+    expect(customQueryJson.content).toContain('dealmachine_query_reference');
+    expect(customQueryJson.content).toContain('dealmachine_query_sql');
+    expect(customQueryJson.content).toContain('additional_property_types');
+    expect(customQueryJson.content).toContain('net_worth');
+    expect(customQueryJson.content).not.toContain('—');
+    const lowerSkill = customQueryJson.content.toLowerCase();
+    expect(lowerSkill).not.toContain('versium');
+    expect(lowerSkill).not.toContain('transunion');
+    expect(lowerSkill).not.toContain('datatree');
+
+    log.mockClear();
+    await agentsSkill(undefined, { json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ name: 'DealMachine Playbook', type: 'playbook' });
+
+    log.mockClear();
+    await agentsSkill('unknown-skill', { json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ error: expect.stringContaining('custom-query') });
+    expect(process.exitCode).toBe(1);
+    process.exitCode = undefined;
   });
 
   it('installs the personal Claude Code skill idempotently and allowlists only free commands', async () => {
@@ -170,8 +198,10 @@ describe('agent bootstrap, Playbook, and permission allowlist commands', () => {
 
     await agentsInstallClaudeCode({ json: true });
     const target = path.join(claudeConfig, 'skills', 'dealmachine', 'SKILL.md');
+    const customQueryTarget = path.join(claudeConfig, 'skills', 'dealmachine', 'CUSTOM_QUERY.md');
     expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({ status: 'installed', agent: 'claude-code', scope: 'personal', path: target });
     expect(fs.readFileSync(target, 'utf-8')).toContain('name: dealmachine');
+    expect(fs.readFileSync(customQueryTarget, 'utf-8')).toContain('## Custom Query Skill');
 
     log.mockClear();
     await agentsInstallClaudeCode({ json: true });
