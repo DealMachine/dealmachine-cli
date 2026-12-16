@@ -50,6 +50,7 @@ import { activitySearch, activityGet } from './commands/activity.js';
 import { addressesValidate } from './commands/addresses.js';
 import { licenseAdd, licenseList, licenseRemove } from './commands/dev.js';
 import { comps } from './commands/comps.js';
+import { mapPicture } from './commands/map.js';
 import {
   addressesAutocomplete,
   locationsSearch,
@@ -974,6 +975,54 @@ Examples:
   )
   .action(async (propertyIds, options) => {
     await comps(propertyIds || [], options);
+  });
+
+// ============================================================================
+// Map commands
+// ============================================================================
+
+const mapCmd = program
+  .command('map')
+  .description('Draw maps as pictures: properties, lists, pins and regions colored by DealMachine data');
+
+mapCmd
+  .command('picture [property_ids...]')
+  .description('Save a map as a PNG with properties, a list, pins, a circle or colored regions')
+  .option('--list <id>', 'Draw the properties on a property list (up to 5,000)')
+  .option('--color-by <measure>', 'Color regions by party, lean, absentee, vacant, high_equity or home_value')
+  .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county)')
+  .option('--state <state>', 'The state to color, such as FL. Needed for zip and school')
+  .option('--pin <lat,lng[,label]>', 'Add a pin; repeat for more (up to 25)', (value: string, all: string[] = []) => [...all, value])
+  .option('--circle <lat,lng,miles>', 'Draw a distance circle')
+  .option('--center <lat,lng>', 'Center the map here instead of fitting what is drawn (with --zoom)')
+  .option('--zoom <n>', 'Zoom from 0 (the world) to 17 (a street), with --center')
+  .option('--bounds <west,south,east,north>', 'Show this area instead of fitting what is drawn')
+  .option('--title <text>', 'Title for the card in the top left')
+  .option('--width <px>', 'Width from 320 to 1280 (default: 1024)')
+  .option('--height <px>', 'Height from 320 to 1280 (default: 640)')
+  .option('--scale <1|2>', 'Pixel density; 2 (the default) is sharp on a high-resolution screen')
+  .option('--style <style>', 'streets (default) or satellite')
+  .option('-o, --out <path>', 'Where to save the PNG (default: map.png, or map-2.png and on if taken)')
+  .option('--open', 'Open the picture once it is saved')
+  .option('--body <json>', 'Request body as JSON string')
+  .option('-f, --file <path>', 'Read request body from a JSON file')
+  .option('--json', 'Output as JSON, with the saved file path in place of the picture data')
+  .addHelpText(
+    'after',
+    `
+It reads where things are and spends no credits. Party and lean need premium filters.
+
+Examples:
+  dm map picture --list <listId> --title "Absentee, high equity" --open
+  dm map picture prop_12345 prop_67890 --out comps.png
+  dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10
+  dm map picture --color-by absentee                       Every county in the country
+  dm map picture --color-by vacant --regions school --state OH
+  dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
+  dm map picture --list <listId> --json                     Saved file path and what was drawn`
+  )
+  .action(async (propertyIds, options) => {
+    await mapPicture(propertyIds || [], options);
   });
 
 // ============================================================================

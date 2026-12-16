@@ -261,6 +261,23 @@ to `dm enrich name --city <place-id>`.
 - "CMA for 123 Main St within 3 miles, last year" → enrich address → `dm comps prop_xxx --radius 3 --timeframe 12months`
 - "Compare values of these 5 properties" → `dm comps prop_1 prop_2 prop_3 prop_4 prop_5 --json`
 
+### State DM9b: Show a Map
+
+**Symptoms:** User wants to see where things are: "show me these on a map", "map my list", "which ZIP codes have the most absentee owners", "draw a 3 mile circle around this address".
+**Interventions:**
+
+1. Draw it with `dm map picture ... --json`. It spends no credits.
+2. Read the saved `file` (a PNG) and show it to the user, or tell them where it is. Add `--open` when they are on this computer and want it opened.
+3. Say in a sentence what the map shows, using `regions.covers` and the key, or `properties.drawn` and `properties.without_location`.
+4. To show a search, get its property IDs first (`dm properties ids` or a list), then pass them or `--list <id>`.
+5. Coloring by `party` or `lean` needs premium filters; a 403 `premium_filters_required` means offer the other measures or an upgrade.
+   **Examples:**
+
+- "Map my absentee list" → `dm map picture --list <listId> --json`
+- "Which ZIP codes around Tampa have the highest home values?" → `dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10 --json`
+- "Show vacancy by county across the country" → `dm map picture --color-by vacant --json`
+- "Draw a 3 mile circle around 27.95, -82.46" → `dm map picture --circle 27.95,-82.46,3 --pin 27.95,-82.46,"Subject" --json`
+
 ### State DM10: List Management
 
 **Symptoms:** User wants to save, organize, or manage lists of properties or people.
@@ -491,6 +508,21 @@ Always run the free count first and confirm before large exports.
 
 ---
 
+### Map Request Translation
+
+| User Says                                     | CLI Command                                                              |
+| --------------------------------------------- | ------------------------------------------------------------------------ |
+| "show these properties on a map"              | `dm map picture prop_111 prop_222 --json`                                |
+| "map my list"                                 | `dm map picture --list <listId> --json`                                  |
+| "color Florida ZIP codes by home value"       | `dm map picture --color-by home_value --regions zip --state FL --json`   |
+| "school districts in Ohio by vacancy"         | `dm map picture --color-by vacant --regions school --state OH --json`    |
+| "absentee owners by county, whole country"    | `dm map picture --color-by absentee --json`                              |
+| "satellite map with a 2 mile circle"          | `dm map picture --circle <lat>,<lng>,2 --style satellite --json`         |
+
+**Credit impact:** none. A map picture reads where things are and spends no credits.
+
+---
+
 ## Credit System Reference
 
 ### What Costs Credits
@@ -588,6 +620,16 @@ dm properties get prop_12345 --json
 # Get multiple by IDs
 dm properties ids prop_12345 prop_67890
 dm properties ids --body '{"ids": ["prop_12345", "prop_67890"]}'
+```
+
+### Map pictures
+
+```bash
+# A list, a few properties, or regions colored by DealMachine data, saved as a PNG (no credits)
+dm map picture --list <listId> --json
+dm map picture prop_12345 prop_67890 --out comps.png
+dm map picture --color-by home_value --regions zip --state FL
+dm map picture --pin 27.95,-82.46,"Subject" --circle 27.95,-82.46,3 --open
 ```
 
 ### Comps (Comparable Sales)

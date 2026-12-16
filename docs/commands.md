@@ -23,6 +23,7 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [People](#people-commands) -- `search`, `count`, `get`, `ids`, `export`
   - [Enrich](#enrich-commands) -- `address`, `latlng`, `apn`, `email`, `phone`, `name`
   - [Comps](#comps-commands) -- comparable property analysis
+  - [Map](#map-commands) -- `picture`, a map saved as a PNG
   - [Saved Searches](#saved-searches-commands) -- `list`, `get`, `rename`, `pin`, `unpin`, `share`, `unshare`, `duplicate`, `remove`, and `--saved-search` on search, count, export and list builds
   - [Lists](#lists-commands) -- `search`, `create`, `get`, `update`, `delete`, `build`, `import`, `items`, `add`, `remove`, `export`
   - [Driving](#driving-commands) -- `list`, `get`
@@ -844,6 +845,60 @@ dm comps --body '{"property_ids":["prop_12345"],"criteria":{"min_year_built":198
 ```
 
 Both bounds are inclusive whole years from 1 through 9999. Either bound can stand alone; the minimum must not exceed the maximum. Omit both for no year filter. A specified bound excludes comps with an unknown year built.
+
+---
+
+### Map Commands
+
+#### `dm map picture [property_ids...]`
+
+Draw a map and save it as a PNG: properties or a property list as dots, pins with labels, a
+distance circle, or counties, ZIP codes or school districts colored by DealMachine data. It reads
+where things are and spends no credits. Use it to show someone a map when they are chatting with an
+agent and not looking at the app; an agent that can read images can open the saved file.
+
+```bash
+# The properties on a list, opened once saved
+dm map picture --list <listId> --title "Absentee owners with high equity" --open
+
+# A few properties
+dm map picture prop_12345 prop_67890 --out comps.png
+
+# ZIP codes in Florida colored by home value, around Tampa
+dm map picture --color-by home_value --regions zip --state FL --center 27.95,-82.46 --zoom 10
+
+# Every county in the country colored by absentee owners
+dm map picture --color-by absentee
+
+# Pins and a three mile circle on satellite
+dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
+
+# For an agent: the saved file and what was drawn
+dm map picture --list <listId> --json
+```
+
+| Option                           | Description                                                                 |
+| -------------------------------- | --------------------------------------------------------------------------- |
+| `--list <id>`                    | Draw the properties on a property list (up to 5,000)                        |
+| `--color-by <measure>`           | `party`, `lean`, `absentee`, `vacant`, `high_equity` or `home_value`        |
+| `--regions <kind>`               | `county` (default), `zip` or `school`                                       |
+| `--state <state>`                | The state to color, such as `FL`. Needed for `zip` and `school`             |
+| `--pin <lat,lng[,label]>`        | Add a pin; repeat for more (up to 25, 8 show their labels)                  |
+| `--circle <lat,lng,miles>`       | Draw a distance circle                                                      |
+| `--center <lat,lng>`             | Center the map here instead of fitting what is drawn (with `--zoom`)        |
+| `--zoom <n>`                     | From 0 (the world) to 17 (a street), with `--center`                        |
+| `--bounds <west,south,east,north>` | Show this area instead of fitting what is drawn                           |
+| `--title <text>`                 | Title for the card in the top left (defaults to the colored regions' name)  |
+| `--width <px>`, `--height <px>`  | From 320 to 1280 (default: 1024 by 640)                                     |
+| `--scale <1\|2>`                 | Pixel density; 2 (the default) is sharp on a high-resolution screen         |
+| `--style <style>`                | `streets` (default) or `satellite`                                          |
+| `-o, --out <path>`               | Where to save it (default: `map.png`, or `map-2.png` and on when taken)     |
+| `--open`                         | Open the picture once it is saved                                           |
+| `--body <json>`, `-f <path>`     | Send a request body as written instead of the flags                         |
+| `--json`                         | Output as JSON, with the saved `file` path in place of the picture data     |
+
+`party` and `lean` come from people data and need premium filters. Map pictures are being
+released with Map layers; an account without them is told they are not on yet.
 
 ---
 
