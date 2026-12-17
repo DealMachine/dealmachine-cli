@@ -2144,13 +2144,19 @@ prospectsCmd
   )
   .option('--mailed-more-than <n>', 'Only prospects mailed more than this many times (0 to 999)')
   .option('--mailed-fewer-than <n>', 'Only prospects mailed fewer than this many times (1 to 999)')
+  .option('--note-state <state>', 'has (at least one note) or none (0 notes)')
+  .option('--notes-more-than <n>', 'Only prospects with more than this many notes (0 to 9999)')
+  .option('--notes-fewer-than <n>', 'Only prospects with fewer than this many notes (1 to 9999)')
   .option('--favorites', 'Only starred prospects')
   .option('--list <listId>', 'Only members of this list')
   .option('--tag <tagId>', 'Only prospects with this tag, e.g. tag_31')
   .option('--include-tags <ids>', 'Match any of these comma-separated tag IDs')
   .option('--exclude-tags <ids>', 'Exclude any of these comma-separated tag IDs at the same time')
   .option('--search <term>', 'Address words for properties; name or city for people')
-  .option('--sort <order>', 'newest (default) or oldest')
+  .option(
+    '--sort <order>',
+    'newest (default), oldest, most_lists, fewest_lists, most_notes, or fewest_notes'
+  )
   .option('-p, --page <n>', 'Page number')
   .option('--per-page <n>', 'Results per page (max 100)')
   .option('--json', 'Output as JSON')
@@ -2163,6 +2169,7 @@ Examples:
   dm prospects list --source-group d4d --added-after 2026-10-01 --status hot,warm
   dm prospects list --mail-activity never
   dm prospects list --mail-returned --mailed-more-than 2
+  dm prospects list --note-state has --sort most_notes
   dm prospects list --lifecycle opportunity --tag tag_31
   dm prospects list --record-type person --search "austin" --json`
   )

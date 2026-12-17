@@ -160,6 +160,10 @@ describe('dm prospects lifecycle, mail stop, status, and list filters', () => {
     fetchMock.mockResolvedValueOnce(emptyPage());
     await prospectsList({ includeTags: 'tag_3,tag_4', excludeTags: 'tag_9', json: true });
     expect(lastRequest().query).toEqual({ include_tag_ids: 'tag_3,tag_4', exclude_tag_ids: 'tag_9' });
+
+    fetchMock.mockResolvedValueOnce(emptyPage());
+    await runProgram(['prospects', 'list', '--note-state', 'has', '--notes-more-than', '1', '--notes-fewer-than', '10', '--sort', 'most_notes', '--json']);
+    expect(lastRequest().query).toEqual({ note_state: 'has', notes_more_than: '1', notes_fewer_than: '10', sort: 'most_notes' });
   });
 });
 
