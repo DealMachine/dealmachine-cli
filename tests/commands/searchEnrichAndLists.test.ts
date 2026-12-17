@@ -14,7 +14,7 @@ vi.mock('../../src/lib/output.js', () => ({
   printPagination: vi.fn(), printTotals: vi.fn(), printCredits: vi.fn(), printWarning: mockPrintWarning,
   truncate: vi.fn((value: string) => value),
   formatCurrency: vi.fn((value: unknown) => String(value)),
-  createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), text: '' })),
+  createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), warn: vi.fn(), succeed: vi.fn(), text: '' })),
 }));
 
 import { printJson, printKeyValue, printTable } from '../../src/lib/output.js';
@@ -305,6 +305,62 @@ describe('lists, exports, filters, usage, and phone display', () => {
     expect(out).toContain('2 Oak Ave, Austin, TX');
     expect(out).toContain('3 Pine Rd, Dallas, TX');
     expect(out).not.toContain('4 Nowhere Ln');
+  });
+
+  describe('batched address enrichment under a credit limit (APP-15478)', () => {
+    const makeAddresses = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ full_address: `${i + 1} Batch St, Austin, TX` }));
+    const okTotals = { submitted: 250, matched: 249, unmatched: 1 };
+    const credits = { used: 249, properties: 249, people: 0, deduplicated: 0 };
+
+    afterEach(() => {
+      process.exitCode = undefined;
+    });
+
+    it('stops sending batches when the API key daily limit skips an item, and lists skipped and unsent addresses', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [
+          { input: { full_address: '1 Batch St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' },
+          {
+            input: { full_address: '250 Batch St, Austin, TX' },
+            matched: false,
+            match_failure: { code: 'api_key_daily_credit_limit', reason: 'Daily limit reached' },
+          },
+        ],
+        totals: okTotals,
+        credits,
+        warning: 'This API key reached its daily limit of 500 data credits. The limit resets at midnight UTC.',
+      });
+      const finish = captureLog();
+      await enrichAddress(undefined, { body: '{}' });
+      const out = finish();
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+      expect(out).toContain('1 address skipped for credits');
+      expect(out).toContain('250 Batch St, Austin, TX');
+      expect(out).toContain('Not sent: 50 addresses');
+      expect(out).toContain('251 Batch St, Austin, TX');
+      expect(out).toContain('300 Batch St, Austin, TX');
+    });
+
+    it('keeps the results already received and exits non-zero when a later batch is refused with a 402', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      const firstBatch = {
+        data: [{ input: { full_address: '1 Batch St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' }],
+        totals: okTotals,
+        credits,
+      };
+      mockApiRequest
+        .mockResolvedValueOnce(firstBatch)
+        .mockRejectedValueOnce(Object.assign(new Error('Export limit exceeded'), { status: 402 }));
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      const printed = vi.mocked(printJson).mock.calls[0][0] as { data: unknown[]; not_sent?: unknown[] };
+      expect(printed.data).toEqual(firstBatch.data);
+      expect(printed.not_sent).toHaveLength(50);
+      expect(process.exitCode).toBe(1);
+    });
   });
 
   it('preserves phone carrier in JSON, keeps human phone/DNC text clean, and never marks unknown DNC as OK (DEA-2144)', async () => {

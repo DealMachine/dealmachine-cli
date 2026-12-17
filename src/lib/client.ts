@@ -67,6 +67,15 @@ export class SubscriptionRequiredError extends Error {
   }
 }
 
+/** Thrown instead of exiting when a caller asked to keep going after a 402 refusal. */
+export class PaymentRequiredError extends Error {
+  readonly status = 402;
+  constructor(message: string) {
+    super(message);
+    this.name = 'PaymentRequiredError';
+  }
+}
+
 export interface ApiError {
   error?: {
     code?: string;
@@ -125,6 +134,12 @@ export async function apiRequest<T>(
      * (such as `dm trial --checkout` on a free API key) can fall back to the browser URL.
      */
     throwOnSubscriptionRequired?: boolean;
+    /**
+     * When true, a 402 refusal prints its usual message and hints, then throws
+     * `PaymentRequiredError` instead of exiting, so a batch loop can keep the results it
+     * already has.
+     */
+    throwOnPaymentRequired?: boolean;
     /**
      * Lets a Command say what a refusal means when the API's own words would mislead. Return
      * nothing to keep the usual message and hints.
@@ -272,6 +287,9 @@ export async function apiRequest<T>(
       console.error(chalk.dim('  Resource not found. Verify the ID is correct.'));
     } else if (response.status === 429) {
       console.error(chalk.dim('  Rate limited. Wait a moment and retry.'));
+    }
+    if (options.throwOnPaymentRequired && response.status === 402) {
+      throw new PaymentRequiredError(message);
     }
     process.exit(1);
   }

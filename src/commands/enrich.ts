@@ -31,6 +31,8 @@ interface EnrichResponse {
   totals: { submitted: number; matched: number; unmatched: number };
   credits: { used: number; properties: number; people: number; deduplicated: number };
   warning?: string;
+  /** Inputs of batches that were never sent because credits ran out or a batch was refused. */
+  not_sent?: Record<string, unknown>[];
 }
 
 // Alias for clarity in print functions
@@ -148,6 +150,24 @@ function mergeResponses(responses: EnrichResponse[]): EnrichResponse {
   return merged;
 }
 
+const CREDIT_SKIP_CODES = new Set(['export_limit_reached', 'api_key_daily_credit_limit']);
+const PAYMENT_REQUIRED_STATUS = 402;
+
+function isSkippedForCredits(item: Record<string, unknown>): boolean {
+  const code = (item.match_failure as { code?: string } | undefined)?.code;
+  return code !== undefined && CREDIT_SKIP_CODES.has(code);
+}
+
+/** True when the API left items out for credits. The codes decide; the warning wording is a fallback. */
+function hitCreditLimit(response: EnrichResponse): boolean {
+  if (Array.isArray(response.data) && response.data.some(isSkippedForCredits)) return true;
+  return Boolean(response.warning?.includes('credit limit reached'));
+}
+
+function isPaymentRequired(error: unknown): boolean {
+  return (error as { status?: number } | null)?.status === PAYMENT_REQUIRED_STATUS;
+}
+
 /**
  * Generic batch enrichment runner.
  * Splits items into chunks of 250, calls the API endpoint for each, and merges results.
@@ -166,31 +186,43 @@ async function runBatchEnrichment(opts: {
     `Enriching ${items.length} ${label} (batch 1/${totalBatches})...`
   ).start();
 
+  let notSent: Record<string, unknown>[] = [];
   for (let i = 0; i < items.length; i += API_BATCH_LIMIT) {
     const batch = items.slice(i, i + API_BATCH_LIMIT);
     const batchNum = Math.floor(i / API_BATCH_LIMIT) + 1;
     spinner.text = `Enriching ${items.length} ${label} (batch ${batchNum}/${totalBatches})...`;
 
     const body: Record<string, unknown> = { [arrayKey]: batch, ...extraBody };
-    const data = await apiRequest<EnrichResponse>(endpoint, {
-      method: 'POST',
-      body,
-    });
+    let data: EnrichResponse;
+    try {
+      data = await apiRequest<EnrichResponse>(endpoint, {
+        method: 'POST',
+        body,
+        throwOnPaymentRequired: true,
+      });
+    } catch (error) {
+      if (!isPaymentRequired(error)) throw error;
+      if (responses.length === 0) process.exit(1);
+      spinner.warn(`Batch ${batchNum}/${totalBatches} was refused for credits. Keeping earlier results.`);
+      notSent = items.slice(i);
+      process.exitCode = 1;
+      break;
+    }
     responses.push(data);
 
-    if (data.warning && data.warning.includes('credit limit reached')) {
+    if (hitCreditLimit(data)) {
       spinner.warn(`Data credit limit reached at batch ${batchNum}/${totalBatches}`);
+      notSent = items.slice(i + API_BATCH_LIMIT);
       break;
     }
   }
 
-  if (!spinner.isSpinning) {
-    // spinner.warn already stopped it
-  } else {
+  if (spinner.isSpinning) {
     spinner.succeed(`Enriched ${items.length} ${label} in ${totalBatches} batch(es)`);
   }
 
-  return mergeResponses(responses);
+  const merged = mergeResponses(responses);
+  return notSent.length > 0 ? { ...merged, not_sent: notSent } : merged;
 }
 
 // ============================================================================
@@ -872,26 +904,38 @@ function printNameEstimateResult(data: NameEstimateResponse): void {
   console.log();
 }
 
-const CREDIT_SKIP_CODES = new Set(['export_limit_reached', 'api_key_daily_credit_limit']);
-
-function isSkippedForCredits(item: Record<string, unknown>): boolean {
-  const code = (item.match_failure as { code?: string } | undefined)?.code;
-  return code !== undefined && CREDIT_SKIP_CODES.has(code);
+function describeInput(input: Record<string, unknown>): string {
+  return Object.values(input).filter(Boolean).join(', ');
 }
 
-/** List addresses the API skipped because credits ran short, apart from genuine no-matches. */
-function printCreditSkippedItems(items: Record<string, unknown>[]): void {
+/**
+ * List addresses to retry: those the API skipped because credits ran short (apart from genuine
+ * no-matches), then, on a separate line, those in batches that were never sent.
+ */
+function printCreditSkippedItems(
+  items: Record<string, unknown>[],
+  notSent: Record<string, unknown>[] = []
+): void {
   const skipped = items.filter(isSkippedForCredits);
-  if (skipped.length === 0) return;
-  console.log();
-  console.log(
-    chalk.yellow(
-      `! ${skipped.length} ${skipped.length === 1 ? 'address' : 'addresses'} skipped for credits. Retry these once credits are available:`
-    )
-  );
-  for (const item of skipped) {
-    const input = (item.input ?? {}) as Record<string, unknown>;
-    console.log(chalk.dim(`    ${Object.values(input).filter(Boolean).join(', ')}`));
+  if (skipped.length > 0) {
+    console.log();
+    console.log(
+      chalk.yellow(
+        `! ${skipped.length} ${skipped.length === 1 ? 'address' : 'addresses'} skipped for credits. Retry these once credits are available:`
+      )
+    );
+    for (const item of skipped) {
+      console.log(chalk.dim(`    ${describeInput((item.input ?? {}) as Record<string, unknown>)}`));
+    }
+  }
+  if (notSent.length > 0) {
+    console.log();
+    console.log(
+      chalk.yellow(
+        `! Not sent: ${notSent.length} ${notSent.length === 1 ? 'address' : 'addresses'}. Include these in the retry:`
+      )
+    );
+    for (const input of notSent) console.log(chalk.dim(`    ${describeInput(input)}`));
   }
 }
 
@@ -915,7 +959,9 @@ function printPropertyEnrichResult(title: string, data: PropertyEnrichResponse):
     }));
     printTable(rows, ['matched', 'id', 'address', 'value', 'contacts']);
     printMatchWarnings(data.data);
-    printCreditSkippedItems(data.data);
+    printCreditSkippedItems(data.data, data.not_sent);
+  } else if (data.not_sent?.length) {
+    printCreditSkippedItems([], data.not_sent);
   }
 
   printCredits(data.credits);

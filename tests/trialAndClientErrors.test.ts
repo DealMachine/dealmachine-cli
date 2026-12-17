@@ -244,6 +244,34 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(mailOutput).not.toContain('dm subscription activate');
   });
 
+  it('prints the 402 message then throws, instead of exiting, when the caller asks to keep going (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Export limit exceeded',
+              details: { required_credits: 6, remaining_credits: 2, reason: 'account_balance' },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(
+      apiRequest('/enrichment/address', { method: 'POST', body: {}, throwOnPaymentRequired: true })
+    ).rejects.toMatchObject({ status: 402, message: 'Export limit exceeded' });
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(errSpy.mock.calls.flat().join('\n')).toContain('Needs 6 data credits, 2 remaining');
+  });
+
   it('prints a valid dm enrich address command in dm trial quickstart step 3', async () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
     await trial({});
