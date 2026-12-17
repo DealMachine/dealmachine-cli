@@ -12,6 +12,49 @@ const API_URLS: Record<ApiEnvironment, string> = {
   production: 'https://api.v2.dealmachine.com/v1',
 } as const;
 
+const APP_URLS: Record<ApiEnvironment, string> = {
+  local: 'http://localhost:3000',
+  staging: 'https://staging.dealmachine.com',
+  production: 'https://dealmachine.com',
+} as const;
+
+export function getAppBaseUrl(): string {
+  const override = process.env.DM_APP_URL || process.env.DEALMACHINE_APP_URL;
+  if (override) {
+    return override.replace(/\/$/, '');
+  }
+  const envVar = (process.env.DM_ENV || process.env.DEALMACHINE_ENVIRONMENT) as ApiEnvironment | undefined;
+  if (envVar && APP_URLS[envVar]) {
+    return APP_URLS[envVar];
+  }
+  const config = readConfig();
+  if (config?.apiEnvironment && APP_URLS[config.apiEnvironment]) {
+    return APP_URLS[config.apiEnvironment];
+  }
+  return APP_URLS.production;
+}
+
+export function buildCliTrialUrl(content?: string): string {
+  const params = new URLSearchParams({
+    journey: 'api-trial',
+    utm_source: 'dealmachine_developer',
+    utm_medium: 'cli',
+    utm_campaign: 'api-trial',
+  });
+  if (content) params.set('utm_content', content);
+  return `${getAppBaseUrl()}/comeback?${params.toString()}`;
+}
+
+export function buildCliActivateUrl(content?: string): string {
+  const params = new URLSearchParams({
+    utm_source: 'dealmachine_developer',
+    utm_medium: 'cli',
+    utm_campaign: 'api-trial-activate',
+  });
+  if (content) params.set('utm_content', content);
+  return `${getAppBaseUrl()}/trial/activate?${params.toString()}`;
+}
+
 export interface ApiError {
   error?: {
     code?: string;
@@ -43,6 +86,11 @@ export function getApiKey(): string {
   const config = readConfig();
   if (!config?.apiKey) {
     console.error(chalk.red(notSignedInMessage()));
+    console.error(
+      chalk.dim(
+        `Need a quick start? Run \`dm trial --open\` for a $1 3-day API trial (50 credits): ${buildCliTrialUrl('not_signed_in')}`
+      )
+    );
     process.exit(1);
   }
   return config.apiKey;
@@ -93,6 +141,7 @@ export async function apiRequest<T>(
       'User-Agent': CLI_USER_AGENT,
       // Names the CLI as the source on prospects and the activity feed.
       'X-DealMachine-Source': 'cli',
+      'X-DealMachine-Channel': 'cli',
     },
     ...(body && { body: JSON.stringify(body) }),
   });
@@ -123,9 +172,13 @@ export async function apiRequest<T>(
     if (response.status === 401) {
       console.error(chalk.dim(`  Run \`dm logout && ${loginCommand()}\` to sign in again.`));
     } else if (error.error?.code === 'subscription_required') {
+      const upgradeTrialUrl = (
+        error.error?.details as { upgrade?: { trial_url?: string } } | undefined
+      )?.upgrade?.trial_url;
+      const trialUrl = upgradeTrialUrl || buildCliTrialUrl('subscription_required');
+      console.error(chalk.cyan(`  Start a $1 3-day API trial (50 credits): ${trialUrl}`));
+      console.error(chalk.dim('  Or run `dm trial --open`, or `dm checkout --price-id <monthly-id> --trial --yes` after approval.'));
       console.error(chalk.dim('  Free counts and cost estimates remain available. Run dm plans to see options.'));
-      console.error(chalk.dim('  Review with dm checkout --price-id <id>; add --yes only after customer approval.'));
-      console.error(chalk.dim('  Complete payment on Stripe, then check dm account --json and dm usage before retrying.'));
     } else if (response.status === 402 && error.error?.code === 'prospect_limit_reached') {
       const details = error.error?.details as
         | { limit?: number; used?: number; remaining?: number }
@@ -140,11 +193,25 @@ export async function apiRequest<T>(
       console.error(
         chalk.dim('  Add capacity in Billing settings or remove prospects, then retry.')
       );
-    } else if (response.status === 402 && error.error?.code === 'export_limit_exceeded' &&
-               typeof error.error.details?.required_credits === 'number') {
-      console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
     } else if (response.status === 402) {
-      console.error(chalk.dim('  Your plan does not cover this request. Check Billing settings.'));
+      const trialActivation = (
+        error.error?.details as
+          | { trial_activation?: { is_trialing?: boolean; activate_url?: string } }
+          | undefined
+      )?.trial_activation;
+      if (trialActivation?.is_trialing) {
+        const activateUrl = trialActivation.activate_url || buildCliActivateUrl('credits_exhausted');
+        console.error(chalk.cyan(`  Trial credits exhausted! Unlock full monthly credits immediately:`));
+        console.error(chalk.cyan(`    Web: ${activateUrl}`));
+        console.error(chalk.dim('    CLI: dm subscription activate --yes'));
+      } else if (
+        error.error?.code === 'export_limit_exceeded' &&
+        typeof error.error.details?.required_credits === 'number'
+      ) {
+        console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
+      } else {
+        console.error(chalk.dim('  Your plan does not cover this request. Check Billing settings.'));
+      }
     } else if (response.status === 422) {
       console.error(chalk.dim('  Check your request body. Use --body or -f with valid JSON.'));
     } else if (response.status === 404) {

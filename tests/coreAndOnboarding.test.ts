@@ -11,12 +11,21 @@ const { mockApiRequest, mockReadConfig, mockWriteConfig } = vi.hoisted(() => ({
   mockWriteConfig: vi.fn(),
 }));
 
-vi.mock('../src/lib/client.js', () => ({ apiRequest: mockApiRequest, formatDate: () => 'Sep 8, 2026', getApiBaseUrl: () => 'https://api.example.test/v1' }));
+vi.mock('../src/lib/client.js', () => ({
+  apiRequest: mockApiRequest,
+  buildCliTrialUrl: (content?: string) =>
+    `https://app.example.test/comeback?journey=api-trial&utm_source=dealmachine_developer&utm_medium=cli&utm_campaign=api-trial${content ? `&utm_content=${content}` : ''}`,
+  buildCliActivateUrl: (content?: string) =>
+    `https://app.example.test/trial/activate?utm_source=dealmachine_developer&utm_medium=cli&utm_campaign=api-trial-activate${content ? `&utm_content=${content}` : ''}`,
+  formatDate: () => 'Sep 8, 2026',
+  getApiBaseUrl: () => 'https://api.example.test/v1',
+}));
 vi.mock('../src/lib/config.js', () => ({ readConfig: mockReadConfig, writeConfig: mockWriteConfig }));
 
 import { account } from '../src/commands/account.js';
 import { agentsGuide, agentsInstallClaudeCode, agentsPermissions, agentsPlaybook, agentsSkill } from '../src/commands/agents.js';
-import { checkout, plans, signup } from '../src/commands/onboarding.js';
+import { checkout, plans, signup, trial } from '../src/commands/onboarding.js';
+import { subscriptionActivate } from '../src/commands/subscription.js';
 import { printJson, printTable, truncate } from '../src/lib/output.js';
 
 const temporaryDirectories: string[] = [];
@@ -130,8 +139,66 @@ describe('account and self-serve onboarding commands', () => {
     mockApiRequest.mockReset().mockResolvedValueOnce(catalog).mockResolvedValueOnce(pending);
     log.mockClear();
     await checkout({ priceId: 'price_month', yes: true, json: true });
-    expect(mockApiRequest.mock.calls).toEqual([['/account/plans'], ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1 } }]]);
+    expect(mockApiRequest.mock.calls).toEqual([
+      ['/account/plans'],
+      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1, source: 'cli' } }],
+    ]);
     expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(pending);
+  });
+
+  it('outputs the attributed $1 trial guide and supports --trial checkout and early subscription activation', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await trial({ json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      price_usd: 1,
+      days: 3,
+      credits: 50,
+      trial_url: expect.stringContaining('journey=api-trial'),
+    });
+
+    const pendingTrial = { checkout_url: 'https://checkout.stripe.com/c/pay/trial', trial: true, payment_status: 'pending' };
+    mockApiRequest.mockReset().mockResolvedValueOnce(catalog).mockResolvedValueOnce(pendingTrial);
+    log.mockClear();
+    await checkout({ priceId: 'price_month', trial: true, yes: true, json: true });
+    expect(mockApiRequest.mock.calls).toEqual([
+      ['/account/plans'],
+      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1, trial: true, source: 'cli' } }],
+    ]);
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(pendingTrial);
+
+    mockApiRequest.mockReset().mockResolvedValueOnce({
+      status: 'trialing',
+      plan: { name: 'Basic', is_paid: true },
+      trial: { is_trialing: true, trial_end: '2026-09-11', enrichment_credits: 50, activate_url: 'https://app.example.test/trial/activate?utm_medium=cli' },
+      billing_cycle: { start: '2026-09-08', end: '2026-09-11' },
+      credits: { enrichment_cap: 50, ai_cap: 1000000 },
+    });
+    log.mockClear();
+    await subscriptionActivate({ json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      activated: false,
+      confirmation_required: true,
+      activate_url: 'https://app.example.test/trial/activate?utm_medium=cli',
+    });
+
+    const activated = {
+      activated: true,
+      subscription_id: 'sub_123',
+      status: 'active',
+      plan_name: 'Basic',
+      monthly_enrichment_credits: 1000,
+      channel: 'cli',
+      message: 'Activated',
+    };
+    mockApiRequest.mockReset().mockResolvedValueOnce(activated);
+    log.mockClear();
+    await subscriptionActivate({ yes: true, json: true });
+    expect(mockApiRequest).toHaveBeenCalledWith('/subscription/activate', {
+      method: 'POST',
+      body: { source: 'cli' },
+    });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(activated);
   });
 });
 
