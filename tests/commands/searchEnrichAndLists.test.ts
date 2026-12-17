@@ -42,7 +42,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = undefined;
+});
 
 const captureLog = () => {
   const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -346,10 +349,6 @@ describe('lists, exports, filters, usage, and phone display', () => {
       Array.from({ length: count }, (_, i) => ({ full_address: `${i + 1} Batch St, Austin, TX` }));
     const okTotals = { submitted: 250, matched: 249, unmatched: 1 };
     const credits = { used: 249, properties: 249, people: 0, deduplicated: 0 };
-
-    afterEach(() => {
-      process.exitCode = undefined;
-    });
 
     it('stops sending batches when the API key daily limit skips an item, and lists skipped and unsent addresses', async () => {
       mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });

@@ -281,6 +281,16 @@ export async function apiRequest<T>(
           )
         );
         console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
+      } else if (error.error?.code === 'api_key_daily_credit_limit') {
+        console.error(
+          chalk.yellow("  This API key's daily data credit limit was reached. It resets at midnight UTC.")
+        );
+        if (typeof details.daily_credit_limit === 'number') {
+          console.error(chalk.dim(`  Daily limit: ${details.daily_credit_limit.toLocaleString()}`));
+        }
+        if (typeof details.daily_credits_remaining === 'number') {
+          console.error(chalk.dim(`  Left today: ${details.daily_credits_remaining.toLocaleString()}`));
+        }
       } else {
         console.error(chalk.dim('  Your plan does not cover this request. Check Billing settings.'));
       }

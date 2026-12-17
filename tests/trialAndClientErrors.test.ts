@@ -187,6 +187,62 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(output).not.toContain('Your plan does not cover this request');
   });
 
+  it('says the API key daily data credit limit was reached and shows its details (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'api_key_daily_credit_limit',
+              message: 'Daily credit limit reached',
+              details: {
+                daily_credit_limit: 500,
+                daily_credits_remaining: 12,
+                resets_at: '2026-12-18T00:00:00.000Z',
+              },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain("API key's daily data credit limit was reached");
+    expect(output).toContain('midnight UTC');
+    expect(output).toContain('Daily limit: 500');
+    expect(output).toContain('Left today: 12');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
+  it('omits the daily limit figures when the 402 details do not carry them (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          { error: { code: 'api_key_daily_credit_limit', message: 'Daily credit limit reached' } },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('midnight UTC');
+    expect(output).not.toContain('Daily limit:');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
   it('prints trial activation hint on 402 trial credits exhausted, and mail wallet hint on mail shortfalls', async () => {
     vi.stubGlobal(
       'fetch',
