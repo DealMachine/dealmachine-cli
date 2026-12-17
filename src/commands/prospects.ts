@@ -77,11 +77,12 @@ function printProspectRows(prospects: Prospect[]) {
     record: truncate(recordLabel(p), 44),
     lifecycle: p.lifecycle,
     fav: p.favorite ? '★' : '',
+    notes: String(p.note_count ?? 0),
     status: statusLabel(p),
     tags: truncate(p.tags.map((tag) => tag.name).join(', ') || '—', 24),
     added: formatDate(p.created_at),
   }));
-  printTable(rows, ['id', 'record', 'lifecycle', 'fav', 'status', 'tags', 'added']);
+  printTable(rows, ['id', 'record', 'lifecycle', 'fav', 'notes', 'status', 'tags', 'added']);
 }
 
 function printPagination(p: Pagination) {
@@ -109,6 +110,9 @@ export async function prospectsList(options: {
   mailActivity?: string;
   mailedMoreThan?: string;
   mailedFewerThan?: string;
+  noteState?: string;
+  notesMoreThan?: string;
+  notesFewerThan?: string;
   favorites?: boolean;
   list?: string;
   tag?: string;
@@ -135,6 +139,9 @@ export async function prospectsList(options: {
       mail_activity: options.mailActivity,
       mailed_more_than: options.mailedMoreThan,
       mailed_fewer_than: options.mailedFewerThan,
+      note_state: options.noteState,
+      notes_more_than: options.notesMoreThan,
+      notes_fewer_than: options.notesFewerThan,
       favorites_only: options.favorites ? 'true' : undefined,
       list_id: options.list,
       tag_id: options.tag,
