@@ -48,6 +48,7 @@ import {
   enrichName,
 } from './commands/enrich.js';
 import { filters } from './commands/filters.js';
+import { recipes } from './commands/recipes.js';
 import { fields } from './commands/fields.js';
 import { activitySearch, activityGet } from './commands/activity.js';
 import { addressesValidate } from './commands/addresses.js';
@@ -855,6 +856,10 @@ propertiesCmd
   .option('--exclude-previously-exported', 'Exclude records already exported by this organization')
   .option('--saved-search <id>', SAVED_SEARCH_OPTION_HELP)
   .option(
+    '--each-location',
+    'Also count each place in locations on its own, in the same request (up to 15 places)'
+  )
+  .option(
     '--bigquery-data-environment <n>',
     'Query Builder data environment: 1 production, 2 staging, 3 development'
   )
@@ -866,7 +871,10 @@ Examples:
   dm properties count --body '{"locations":[{"type":"zip_code","code":"78704"}]}'
   dm properties count -f query.json --json
   dm properties count --body '{"filters":[{"filter_id":"international_owner","value":true}]}'
-  dm properties count --saved-search <id>                Count a saved search`
+  dm properties count --saved-search <id>                Count a saved search
+  dm properties count -f query.json --each-location      One count for each place and the total
+
+Use --each-location for a number in each place instead of one count per place.`
   )
   .addHelpText('after', internationalOwnerHelp)
   .addHelpText('after', activeLienHelp)
@@ -1852,6 +1860,29 @@ Examples:
   )
   .action(async (options) => {
     await filters(options);
+  });
+
+program
+  .command('recipes')
+  .description('List ready-made searches (the app\'s quick filters) with their exact filters')
+  .option('--source-type <type>', 'properties or people')
+  .option('--search <words>', 'Words from the request, such as "tired landlords"; closest first')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Recipes are the searches the app offers as quick filters, such as Absentee Owners,
+Tired Landlords, Vacant Homes and Real Estate Agents. Copy a recipe's filters into
+dm properties count, search or export as they are, then add other filters beside them.
+Listing recipes spends no credits.
+
+Examples:
+  dm recipes --source-type properties --json
+  dm recipes --source-type properties --search "tired landlords" --json
+  dm recipes --source-type people --search "agents"`
+  )
+  .action(async (options) => {
+    await recipes(options);
   });
 
 program

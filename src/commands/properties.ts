@@ -72,10 +72,22 @@ interface SearchEstimateResponse {
 
 type SearchApiResponse = SearchResponse | SearchEstimateResponse;
 
-interface CountResponse {
+interface CountTotals {
   total_properties: number;
   total_people: number;
   total_results: number;
+}
+
+interface CountResponse extends CountTotals {
+  /** Each place counted on its own, when --each-location asked for it (APP-28438). */
+  locations?: Array<CountTotals & { index: number; location: Record<string, unknown> }>;
+}
+
+/** A place as a person would name it, such as "zip_code 78704" or "city Austin, TX". */
+function placeLabel(location: Record<string, unknown>): string {
+  const name = location.name ?? location.code;
+  const state = location.state && location.type !== 'state' ? `, ${String(location.state)}` : '';
+  return name !== undefined ? `${String(location.type)} ${String(name)}${state}` : String(location.type);
 }
 
 interface GetPropertyResponse {
@@ -206,12 +218,14 @@ export async function propertiesCount(
     body?: string;
     file?: string;
     json?: boolean;
+    eachLocation?: boolean;
   } & SearchProtocolCliOptions &
     SavedSearchSourceCliOptions
 ): Promise<void> {
   const requestBody = await readCriteriaBody(options);
   applySearchProtocolOptions(requestBody, options, 'properties');
   applySavedSearchSource(requestBody, options);
+  if (options.eachLocation) requestBody.count_each_location = true;
 
   const spinner = createSpinner('Counting properties...').start();
   const data = await apiRequest<CountResponse>('/properties/search/count', {
@@ -230,6 +244,19 @@ export async function propertiesCount(
   console.log(`  ${chalk.cyan('Properties:')}  ${data.total_properties.toLocaleString()}`);
   console.log(`  ${chalk.cyan('People:')}      ${data.total_people.toLocaleString()}`);
   console.log(`  ${chalk.cyan('Total:')}       ${data.total_results.toLocaleString()}`);
+  if (data.locations?.length) {
+    console.log();
+    printTable(
+      data.locations.map((place) => ({
+        place: placeLabel(place.location),
+        properties: place.total_properties.toLocaleString(),
+        people: place.total_people.toLocaleString(),
+        total: place.total_results.toLocaleString(),
+      })),
+      ['place', 'properties', 'people', 'total']
+    );
+    console.log(chalk.dim('  A place inside another counts in both places and once in the total.'));
+  }
   console.log();
 }
 
