@@ -9,6 +9,7 @@ import {
   buildCliActivateUrl,
   buildCliTrialUrl,
   getApiBaseUrl,
+  SubscriptionRequiredError,
   type ApiError,
 } from '../lib/client.js';
 import { readConfig, writeConfig, type ApiEnvironment } from '../lib/config.js';
@@ -149,10 +150,37 @@ export async function trial(options: {
   if (options.checkout) {
     let priceId = options.priceId;
     if (!priceId) {
-      const catalog = await apiRequest<PlansResponse>('/account/plans');
-      const preferred =
-        catalog.plans.find((p) => p.id === 'pro') ?? catalog.plans[0];
-      priceId = preferred?.stripe_price_ids.monthly;
+      try {
+        const catalog = await apiRequest<PlansResponse>('/account/plans', {
+          throwOnSubscriptionRequired: true,
+        });
+        const preferred =
+          catalog.plans.find((p) => p.name.toLowerCase() === 'pro' || p.id === 'pro') ??
+          catalog.plans[0];
+        priceId = preferred?.stripe_price_ids.monthly;
+      } catch (err) {
+        if (err instanceof SubscriptionRequiredError && err.reason !== 'payment_failed') {
+          const fallbackUrl = err.trialUrl || buildCliTrialUrl('cli_trial_checkout_fallback');
+          if (options.open) await open(fallbackUrl);
+          if (options.json) {
+            printJson({
+              mode: 'browser_trial',
+              trial_url: fallbackUrl,
+              offer: '$1 for 3 days (50 data credits)',
+              reason: 'api_key_requires_plan',
+              next_step: `Open ${fallbackUrl} to start the $1 for 3 days trial in your browser. Your existing API key activates automatically right after checkout.`,
+            });
+            return;
+          }
+          printHeader('Start $1 Trial in Browser');
+          console.log('  API keys on a free workspace cannot create a Stripe checkout directly.');
+          console.log(`  Start the $1 for 3 days trial (50 credits) here: ${chalk.cyan(fallbackUrl)}`);
+          console.log('  Your API key unlocks automatically as soon as checkout finishes.');
+          console.log();
+          return;
+        }
+        throw err;
+      }
     }
     if (!priceId) {
       console.error(chalk.red('Error: Could not find a monthly plan price ID. Run dm plans first.'));
@@ -162,6 +190,7 @@ export async function trial(options: {
       priceId,
       trial: true,
       yes: options.yes,
+      open: options.open,
       json: options.json,
     });
     return;
@@ -204,7 +233,7 @@ export async function trial(options: {
   console.log(chalk.bold('  Quickstart:'));
   console.log('    1. Click the link above (or run `dm trial --open`) and complete the $1 checkout.');
   console.log('    2. Run `dm login` to connect this CLI.');
-  console.log('    3. Run `dm enrich address --address "123 Main St" --city Austin --state TX`.');
+  console.log('    3. Run `dm enrich address "123 Main St, Austin, TX 78704"`.');
   console.log('    4. When trial credits run out, run `dm subscription activate --yes` to unlock full monthly credits.');
   console.log();
 }
@@ -322,6 +351,7 @@ export async function checkout(options: {
   priceId: string;
   trial?: boolean;
   yes?: boolean;
+  open?: boolean;
   quantity?: string;
   json?: boolean;
 }): Promise<void> {
@@ -330,8 +360,39 @@ export async function checkout(options: {
     console.error(chalk.red('Error: --quantity must be a positive integer'));
     process.exit(1);
   }
+  if (options.trial && quantity > 1) {
+    console.error(chalk.red('Error: --trial is for 1 seat only. Remove --quantity or omit --trial for multi-seat plans.'));
+    process.exit(1);
+  }
 
-  const catalog = await apiRequest<PlansResponse>('/account/plans');
+  let catalog: PlansResponse;
+  try {
+    catalog = options.trial
+      ? await apiRequest<PlansResponse>('/account/plans', { throwOnSubscriptionRequired: true })
+      : await apiRequest<PlansResponse>('/account/plans');
+  } catch (err) {
+    if (options.trial && err instanceof SubscriptionRequiredError && err.reason !== 'payment_failed') {
+      const fallbackUrl = err.trialUrl || buildCliTrialUrl('cli_checkout_trial_fallback');
+      if (options.open) await open(fallbackUrl);
+      if (options.json) {
+        printJson({
+          mode: 'browser_trial',
+          trial_url: fallbackUrl,
+          offer: '$1 for 3 days (50 data credits)',
+          reason: 'api_key_requires_plan',
+          next_step: `Open ${fallbackUrl} to start the $1 for 3 days trial in your browser. Your existing API key activates automatically right after checkout.`,
+        });
+        return;
+      }
+      printHeader('Start $1 Trial in Browser');
+      console.log('  API keys on a free workspace cannot create a Stripe checkout directly.');
+      console.log(`  Start the $1 for 3 days trial (50 credits) here: ${chalk.cyan(fallbackUrl)}`);
+      console.log('  Your API key unlocks automatically as soon as checkout finishes.');
+      console.log();
+      return;
+    }
+    throw err;
+  }
   const plan = catalog.plans.find(item => Object.values(item.stripe_price_ids).includes(options.priceId));
   if (!plan) {
     console.error(chalk.red('This price is not available for your workspace. Run dm plans again.'));
@@ -380,7 +441,6 @@ export async function checkout(options: {
       price_id: options.priceId,
       quantity,
       ...(options.trial ? { trial: true } : {}),
-      source: 'cli',
     },
   });
   spinner.stop();
@@ -391,6 +451,7 @@ export async function checkout(options: {
   }
 
   printHeader(options.trial ? 'Trial Checkout Pending Payment ($1 for 3 Days)' : 'Checkout Pending Payment');
+  console.log(`  ${chalk.cyan('Plan:')}       ${plan.name} (${quote.currency.toUpperCase()} ${(quote.amount_cents / 100).toFixed(2)}/${interval})`);
   console.log(`  ${chalk.cyan('URL:')}        ${data.checkout_url}`);
   console.log(`  ${chalk.cyan('Session ID:')} ${data.session_id}`);
   console.log(`  ${chalk.cyan('Expires:')}    ${new Date(data.expires_at).toLocaleString()}`);

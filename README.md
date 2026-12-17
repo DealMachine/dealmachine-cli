@@ -307,14 +307,39 @@ dm plans
 dm plans --json
 ```
 
+#### `dm trial`
+
+Show the attributed $1 for 3 days API trial guide (50 data credits; Apple Pay, Google Pay, Stripe Link, or card) or open it in the browser:
+
+```bash
+dm trial
+dm trial --open
+dm trial --checkout --json         # Preview monthly trial terms (falls back to browser link on free API keys)
+dm trial --checkout --yes --json   # Only after explicit approval
+```
+
 #### `dm checkout`
 
-Preview the recurring terms using a current price ID from `dm plans`. After the customer approves the exact price, billing interval and quantity, add `--yes` to create the Stripe checkout link:
+Preview the recurring terms using a current price ID from `dm plans`. Pass `--trial` on a monthly 1-seat plan for the $1 for 3 days trial (50 data credits). After the customer approves the exact price, billing interval and quantity, add `--yes` to create the Stripe checkout link:
 
 ```bash
 dm checkout --price-id price_xxx_monthly --quantity 1 --json
+dm checkout --price-id price_xxx_monthly --trial --json
 # Only after approval:
 dm checkout --price-id price_xxx_monthly --quantity 1 --yes --json
+dm checkout --price-id price_xxx_monthly --trial --yes --json
+```
+
+#### `dm subscription activate`
+
+End an active $1 trial early and charge the saved payment method to unlock full monthly credits immediately. Without `--yes`, previews the plan, price, billing interval, and browser activation link without charging:
+
+```bash
+dm subscription activate --json
+dm subscription activate --price-id price_xxx_annual --json
+# Only after explicit approval:
+dm subscription activate --yes --json
+dm subscription activate --open
 ```
 
 Payment is completed on Stripe. Creating checkout does not activate a plan; check `dm account --json` and `dm usage` after payment before retrying enrichment. Counts do not award credits. Free operations still require authentication and obey permissions and rate limits.

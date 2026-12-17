@@ -5,14 +5,29 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockApiRequest, mockReadConfig, mockWriteConfig } = vi.hoisted(() => ({
-  mockApiRequest: vi.fn(),
-  mockReadConfig: vi.fn(),
-  mockWriteConfig: vi.fn(),
-}));
+const { mockApiRequest, mockReadConfig, mockWriteConfig, MockSubscriptionRequiredError } = vi.hoisted(() => {
+  class MockSubscriptionRequiredError extends Error {
+    constructor(
+      message: string,
+      public readonly reason?: string,
+      public readonly trialUrl?: string,
+      public readonly fixPaymentUrl?: string
+    ) {
+      super(message);
+      this.name = 'SubscriptionRequiredError';
+    }
+  }
+  return {
+    mockApiRequest: vi.fn(),
+    mockReadConfig: vi.fn(),
+    mockWriteConfig: vi.fn(),
+    MockSubscriptionRequiredError,
+  };
+});
 
 vi.mock('../src/lib/client.js', () => ({
   apiRequest: mockApiRequest,
+  SubscriptionRequiredError: MockSubscriptionRequiredError,
   buildCliTrialUrl: (content?: string) =>
     `https://app.example.test/comeback?journey=api-trial&utm_source=dealmachine_developer&utm_medium=cli&utm_campaign=api-trial${content ? `&utm_content=${content}` : ''}`,
   buildCliActivateUrl: (content?: string) =>
@@ -141,7 +156,7 @@ describe('account and self-serve onboarding commands', () => {
     await checkout({ priceId: 'price_month', yes: true, json: true });
     expect(mockApiRequest.mock.calls).toEqual([
       ['/account/plans'],
-      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1, source: 'cli' } }],
+      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1 } }],
     ]);
     expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(pending);
   });
@@ -162,23 +177,29 @@ describe('account and self-serve onboarding commands', () => {
     log.mockClear();
     await checkout({ priceId: 'price_month', trial: true, yes: true, json: true });
     expect(mockApiRequest.mock.calls).toEqual([
-      ['/account/plans'],
-      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1, trial: true, source: 'cli' } }],
+      ['/account/plans', { throwOnSubscriptionRequired: true }],
+      ['/checkout', { method: 'POST', body: { price_id: 'price_month', quantity: 1, trial: true } }],
     ]);
     expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(pendingTrial);
 
-    mockApiRequest.mockReset().mockResolvedValueOnce({
-      status: 'trialing',
-      plan: { name: 'Basic', is_paid: true },
-      trial: { is_trialing: true, trial_end: '2026-09-11', enrichment_credits: 50, activate_url: 'https://app.example.test/trial/activate?utm_medium=cli' },
-      billing_cycle: { start: '2026-09-08', end: '2026-09-11' },
-      credits: { enrichment_cap: 50, ai_cap: 1000000 },
-    });
+    mockApiRequest.mockReset()
+      .mockResolvedValueOnce({
+        status: 'trialing',
+        plan: { name: 'Basic', is_paid: true },
+        trial: { is_trialing: true, trial_end: '2026-09-11', enrichment_credits: 50, activate_url: 'https://app.example.test/trial/activate?utm_medium=cli' },
+        billing_cycle: { start: '2026-09-08', end: '2026-09-11' },
+        credits: { enrichment_cap: 50, ai_cap: 1000000 },
+      })
+      .mockResolvedValueOnce(catalog);
     log.mockClear();
-    await subscriptionActivate({ json: true });
+    await subscriptionActivate({ json: true, priceId: 'price_year' });
     expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
       activated: false,
       confirmation_required: true,
+      price_id: 'price_year',
+      amount_cents: 99000,
+      billing_interval: 'year',
+      rerun_command: 'dm subscription activate --yes --price-id price_year',
       activate_url: 'https://app.example.test/trial/activate?utm_medium=cli',
     });
 
@@ -196,9 +217,34 @@ describe('account and self-serve onboarding commands', () => {
     await subscriptionActivate({ yes: true, json: true });
     expect(mockApiRequest).toHaveBeenCalledWith('/subscription/activate', {
       method: 'POST',
-      body: { source: 'cli' },
+      body: {},
     });
     expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual(activated);
+  });
+
+  it('falls back cleanly to browser trial URL on free API keys and refuses --trial with --quantity > 1', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    mockApiRequest.mockRejectedValueOnce(
+      new MockSubscriptionRequiredError(
+        'Subscription required',
+        'no_plan',
+        'https://app.example.test/comeback?journey=api-trial&utm_medium=cli'
+      )
+    );
+    await trial({ checkout: true, json: true });
+    expect(JSON.parse(String(log.mock.calls[0][0]))).toMatchObject({
+      mode: 'browser_trial',
+      trial_url: 'https://app.example.test/comeback?journey=api-trial&utm_medium=cli',
+      reason: 'api_key_requires_plan',
+    });
+
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+    await expect(checkout({ priceId: 'price_month', trial: true, quantity: '2' })).rejects.toThrow('EXIT_1');
+    expect(err.mock.calls.flat().join('\n')).toContain('1 seat only');
+    expect(exit).toHaveBeenCalledWith(1);
   });
 });
 

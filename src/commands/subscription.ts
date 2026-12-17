@@ -113,16 +113,52 @@ export async function subscriptionActivate(options: {
   }
 
   if (!options.yes) {
-    const status = await apiRequest<SubscriptionStatus>('/subscription');
+    const [status, plansCatalog] = await Promise.all([
+      apiRequest<SubscriptionStatus>('/subscription'),
+      apiRequest<{
+        plans?: Array<{
+          id: string;
+          name: string;
+          pricing: { currency: string; monthly_price_cents: number; annual_price_cents: number };
+          stripe_price_ids: { monthly: string; annual: string };
+        }>;
+      }>('/account/plans').catch(() => null),
+    ]);
     const url = status.trial.activate_url || activateUrl;
+    const matchedPlan = plansCatalog?.plans?.find(
+      (p) =>
+        (options.priceId &&
+          (p.stripe_price_ids.monthly === options.priceId ||
+            p.stripe_price_ids.annual === options.priceId)) ||
+        p.name.toLowerCase() === status.plan.name.toLowerCase()
+    );
+    const interval: 'month' | 'year' =
+      options.priceId && matchedPlan?.stripe_price_ids.annual === options.priceId
+        ? 'year'
+        : 'month';
+    const amountCents = matchedPlan
+      ? interval === 'year'
+        ? matchedPlan.pricing.annual_price_cents
+        : matchedPlan.pricing.monthly_price_cents
+      : null;
+    const currency = matchedPlan?.pricing.currency?.toUpperCase() ?? 'USD';
+    const priceDisplay =
+      amountCents !== null ? `${currency} ${(amountCents / 100).toFixed(2)}/${interval}` : null;
+    const rerunCommand = options.priceId
+      ? `dm subscription activate --yes --price-id ${options.priceId}`
+      : 'dm subscription activate --yes';
+
     const preview = {
       activated: false,
       confirmation_required: true,
       is_trialing: status.trial.is_trialing,
-      plan: status.plan.name,
+      plan: matchedPlan?.name ?? status.plan.name,
+      ...(options.priceId ? { price_id: options.priceId } : {}),
+      ...(amountCents !== null ? { amount_cents: amountCents, currency, billing_interval: interval } : {}),
+      rerun_command: rerunCommand,
       activate_url: url,
       next_step: status.trial.is_trialing
-        ? 'Confirm with the user before charging their saved payment method. Rerun `dm subscription activate --yes` to end the trial immediately and unlock full monthly credits, or open activate_url in the browser.'
+        ? `Confirm the plan and charge (${priceDisplay ?? status.plan.name}) with the user before charging their saved payment method. Rerun \`${rerunCommand}\` to end the trial immediately and get full monthly credits, or open activate_url in the browser.`
         : 'This workspace does not have an active trial to activate.',
     };
     if (options.json) {
@@ -136,11 +172,17 @@ export async function subscriptionActivate(options: {
       console.log();
       return;
     }
-    console.log(`  Plan:   ${status.plan.name} (currently trialing)`);
+    console.log(`  Plan:   ${matchedPlan?.name ?? status.plan.name} (currently trialing)`);
+    if (priceDisplay) {
+      console.log(`  Charge: ${priceDisplay} billed to your saved payment method immediately`);
+    }
+    if (options.priceId) {
+      console.log(`  Price:  ${options.priceId} (${interval === 'year' ? 'annual' : 'monthly'})`);
+    }
     console.log(`  Web:    ${chalk.cyan(url)}`);
     console.log();
     console.log(
-      `  Rerun ${chalk.cyan('dm subscription activate --yes')} to charge your saved payment method now and unlock full monthly credits immediately.`
+      `  Rerun ${chalk.cyan(rerunCommand)} to charge your saved payment method now and get full monthly credits immediately.`
     );
     console.log(
       `  Or run ${chalk.cyan('dm subscription activate --open')} to review and activate in your browser.`
@@ -152,10 +194,7 @@ export async function subscriptionActivate(options: {
   const spinner = createSpinner('Activating full subscription...').start();
   const data = await apiRequest<ActivateSubscriptionResponse>('/subscription/activate', {
     method: 'POST',
-    body: {
-      source: 'cli',
-      ...(options.priceId ? { price_id: options.priceId } : {}),
-    },
+    body: options.priceId ? { price_id: options.priceId } : {},
   });
   spinner.stop();
 
