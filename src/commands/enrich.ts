@@ -151,6 +151,7 @@ function mergeResponses(responses: EnrichResponse[]): EnrichResponse {
 }
 
 const CREDIT_SKIP_CODES = new Set(['export_limit_reached', 'api_key_daily_credit_limit']);
+const CREDIT_REFUSAL_CODES = new Set(['export_limit_exceeded', 'api_key_daily_credit_limit']);
 const PAYMENT_REQUIRED_STATUS = 402;
 
 function isSkippedForCredits(item: Record<string, unknown>): boolean {
@@ -160,12 +161,27 @@ function isSkippedForCredits(item: Record<string, unknown>): boolean {
 
 /** True when the API left items out for credits. The codes decide; the warning wording is a fallback. */
 function hitCreditLimit(response: EnrichResponse): boolean {
-  if (Array.isArray(response.data) && response.data.some(isSkippedForCredits)) return true;
+  if (hasSkippedItems(response)) return true;
   return Boolean(response.warning?.includes('credit limit reached'));
 }
 
 function isPaymentRequired(error: unknown): boolean {
   return (error as { status?: number } | null)?.status === PAYMENT_REQUIRED_STATUS;
+}
+
+/** An enrichment that skipped items for credits or left inputs unsent did not finish: exit non-zero. */
+function flagIncompleteRun(response: EnrichResponse): void {
+  if (hasSkippedItems(response) || (response.not_sent?.length ?? 0) > 0) process.exitCode = 1;
+}
+
+/** Credit refusals only; other 402s (such as a declined card) get their own message. */
+function isCreditRefusal(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return code !== undefined && CREDIT_REFUSAL_CODES.has(code);
+}
+
+function hasSkippedItems(response: EnrichResponse): boolean {
+  return Array.isArray(response.data) && response.data.some(isSkippedForCredits);
 }
 
 /**
@@ -203,7 +219,10 @@ async function runBatchEnrichment(opts: {
     } catch (error) {
       if (!isPaymentRequired(error)) throw error;
       if (responses.length === 0) process.exit(1);
-      spinner.warn(`Batch ${batchNum}/${totalBatches} was refused for credits. Keeping earlier results.`);
+      const reason = isCreditRefusal(error)
+        ? 'refused for credits'
+        : `refused: ${error instanceof Error ? error.message : 'payment required'}`;
+      spinner.warn(`Batch ${batchNum}/${totalBatches} was ${reason}. Keeping earlier results.`);
       notSent = items.slice(i);
       process.exitCode = 1;
       break;
@@ -222,7 +241,9 @@ async function runBatchEnrichment(opts: {
   }
 
   const merged = mergeResponses(responses);
-  return notSent.length > 0 ? { ...merged, not_sent: notSent } : merged;
+  const result = notSent.length > 0 ? { ...merged, not_sent: notSent } : merged;
+  flagIncompleteRun(result);
+  return result;
 }
 
 // ============================================================================
@@ -348,6 +369,7 @@ export async function enrichAddress(
     body: requestBody,
   });
   spinner.stop();
+  flagIncompleteRun(data);
 
   if (options.json) {
     printJson(data);
@@ -457,6 +479,7 @@ export async function enrichLatLng(
     body: requestBody,
   });
   spinner.stop();
+  flagIncompleteRun(data);
 
   if (options.json) {
     printJson(data);
@@ -559,6 +582,7 @@ export async function enrichApn(
     body: requestBody,
   });
   spinner.stop();
+  flagIncompleteRun(data);
 
   if (options.json) {
     printJson(data);
@@ -659,6 +683,7 @@ export async function enrichEmail(
     body: requestBody,
   });
   spinner.stop();
+  flagIncompleteRun(data);
 
   if (options.json) {
     printJson(data);
@@ -759,6 +784,7 @@ export async function enrichPhone(
     body: requestBody,
   });
   spinner.stop();
+  flagIncompleteRun(data);
 
   if (options.json) {
     printJson(data);
@@ -909,7 +935,7 @@ function describeInput(input: Record<string, unknown>): string {
 }
 
 /**
- * List addresses to retry: those the API skipped because credits ran short (apart from genuine
+ * List inputs to retry: those the API skipped because credits ran short (apart from genuine
  * no-matches), then, on a separate line, those in batches that were never sent.
  */
 function printCreditSkippedItems(
@@ -921,7 +947,7 @@ function printCreditSkippedItems(
     console.log();
     console.log(
       chalk.yellow(
-        `! ${skipped.length} ${skipped.length === 1 ? 'address' : 'addresses'} skipped for credits. Retry these once credits are available:`
+        `! ${skipped.length} ${skipped.length === 1 ? 'input' : 'inputs'} skipped for credits. Retry these once credits are available:`
       )
     );
     for (const item of skipped) {
@@ -932,7 +958,7 @@ function printCreditSkippedItems(
     console.log();
     console.log(
       chalk.yellow(
-        `! Not sent: ${notSent.length} ${notSent.length === 1 ? 'address' : 'addresses'}. Include these in the retry:`
+        `! Not sent: ${notSent.length} ${notSent.length === 1 ? 'input' : 'inputs'}. Include these in the retry:`
       )
     );
     for (const input of notSent) console.log(chalk.dim(`    ${describeInput(input)}`));
@@ -998,6 +1024,7 @@ function printPersonEnrichResult(title: string, data: PersonEnrichResponse): voi
 
   for (const item of data.data) {
     if (!(item as any).matched) {
+      if (isSkippedForCredits(item)) continue;
       const input = item.input as Record<string, unknown>;
       const inputStr = Object.values(input).filter(Boolean).join(', ');
       console.log(`  ${chalk.dim('✗')} ${inputStr} — ${chalk.dim('no match')}`);
@@ -1034,6 +1061,8 @@ function printPersonEnrichResult(title: string, data: PersonEnrichResponse): voi
       }
     }
   }
+
+  printCreditSkippedItems(data.data, data.not_sent);
 
   console.log();
   printCredits(data.credits);

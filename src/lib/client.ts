@@ -70,7 +70,10 @@ export class SubscriptionRequiredError extends Error {
 /** Thrown instead of exiting when a caller asked to keep going after a 402 refusal. */
 export class PaymentRequiredError extends Error {
   readonly status = 402;
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly code?: string
+  ) {
     super(message);
     this.name = 'PaymentRequiredError';
   }
@@ -289,7 +292,7 @@ export async function apiRequest<T>(
       console.error(chalk.dim('  Rate limited. Wait a moment and retry.'));
     }
     if (options.throwOnPaymentRequired && response.status === 402) {
-      throw new PaymentRequiredError(message);
+      throw new PaymentRequiredError(message, error.error?.code);
     }
     process.exit(1);
   }

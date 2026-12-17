@@ -267,7 +267,7 @@ describe('CLI API client channel attribution & error hints', () => {
 
     await expect(
       apiRequest('/enrichment/address', { method: 'POST', body: {}, throwOnPaymentRequired: true })
-    ).rejects.toMatchObject({ status: 402, message: 'Export limit exceeded' });
+    ).rejects.toMatchObject({ status: 402, message: 'Export limit exceeded', code: 'export_limit_exceeded' });
     expect(exitSpy).not.toHaveBeenCalled();
     expect(errSpy.mock.calls.flat().join('\n')).toContain('Needs 6 data credits, 2 remaining');
   });
