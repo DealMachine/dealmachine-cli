@@ -21,7 +21,7 @@ import {
   agentsPlaybook,
   agentsSkill,
 } from './commands/agents.js';
-import { checkout, plans, signup } from './commands/onboarding.js';
+import { checkout, plans, signup, trial } from './commands/onboarding.js';
 import {
   propertiesSearch,
   propertiesCount,
@@ -62,7 +62,7 @@ import {
 } from './commands/locations.js';
 import { phonesDnc } from './commands/phones.js';
 import { exportsList, exportsGet } from './commands/exports.js';
-import { subscriptionStatus } from './commands/subscription.js';
+import { subscriptionActivate, subscriptionStatus } from './commands/subscription.js';
 import {
   listsList,
   listsCreate,
@@ -481,9 +481,32 @@ Examples:
   });
 
 program
+  .command('trial')
+  .description('Start a $1 for 3 days DealMachine API trial (50 data credits)')
+  .option('--open', 'Open the $1 trial checkout page in your browser')
+  .option('--checkout', 'Create a Stripe trial checkout link via the API')
+  .option('--price-id <price-id>', 'Monthly Stripe price ID (used with --checkout)')
+  .option('--yes', 'Confirm creating the Stripe trial checkout link (used with --checkout)')
+  .option('--env <environment>', 'API environment: local, staging, or production')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm trial
+  dm trial --open
+  dm trial --checkout --yes
+  dm trial --json`
+  )
+  .action(async (options) => {
+    await trial(options);
+  });
+
+program
   .command('checkout')
   .description('Review a plan and create a Stripe checkout link after approval')
   .requiredOption('--price-id <price-id>', 'Stripe price ID from dm plans')
+  .option('--trial', 'Start the $1 for 3 days trial (50 data credits, monthly plans only)')
   .option('--yes', 'The customer approved this plan, recurring price, interval and quantity')
   .option('--quantity <quantity>', 'Seat quantity', '1')
   .option('--json', 'Output as JSON')
@@ -603,6 +626,26 @@ Examples:
   )
   .action(async (options) => {
     await subscriptionStatus(options);
+  });
+
+subscriptionCmd
+  .command('activate')
+  .description('End an active trial now and unlock full monthly credits immediately')
+  .option('--yes', 'Confirm charging the saved payment method on file immediately')
+  .option('--open', 'Open the one-click activation page in your browser')
+  .option('--price-id <price-id>', 'Optional same-plan price ID to switch billing interval')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm subscription activate
+  dm subscription activate --yes
+  dm subscription activate --open
+  dm sub activate --yes --json`
+  )
+  .action(async (options) => {
+    await subscriptionActivate(options);
   });
 
 // ============================================================================
