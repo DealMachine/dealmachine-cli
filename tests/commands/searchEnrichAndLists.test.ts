@@ -286,6 +286,27 @@ describe('lists, exports, filters, usage, and phone display', () => {
     }
   });
 
+  it('lists addresses skipped for credits apart from no-matches so they can be retried (APP-15478)', async () => {
+    mockApiRequest.mockResolvedValue({
+      data: [
+        { input: { full_address: '1 Main St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' },
+        { input: { full_address: '2 Oak Ave, Austin, TX' }, matched: false, match_failure: { code: 'export_limit_reached' } },
+        { input: { street: '3 Pine Rd', city: 'Dallas', state: 'TX' }, matched: false, match_failure: { code: 'api_key_daily_credit_limit' } },
+        { input: { full_address: '4 Nowhere Ln' }, matched: false, match_failure: { code: 'no_match' } },
+      ],
+      totals: { submitted: 4, matched: 1, unmatched: 3 },
+      credits: { used: 1, properties: 1, people: 0, deduplicated: 0 },
+      warning: 'Some addresses were skipped because they did not fit your remaining credits.',
+    });
+    const finish = captureLog();
+    await enrichAddress('1 Main St, Austin, TX', {});
+    const out = finish();
+    expect(out).toContain('2 addresses skipped for credits');
+    expect(out).toContain('2 Oak Ave, Austin, TX');
+    expect(out).toContain('3 Pine Rd, Dallas, TX');
+    expect(out).not.toContain('4 Nowhere Ln');
+  });
+
   it('preserves phone carrier in JSON, keeps human phone/DNC text clean, and never marks unknown DNC as OK (DEA-2144)', async () => {
     const phones = [
       { number: '5125551234', type: 'wireless', do_not_call: false, carrier: 'AT&T Mobility' },

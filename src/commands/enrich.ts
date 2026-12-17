@@ -872,6 +872,29 @@ function printNameEstimateResult(data: NameEstimateResponse): void {
   console.log();
 }
 
+const CREDIT_SKIP_CODES = new Set(['export_limit_reached', 'api_key_daily_credit_limit']);
+
+function isSkippedForCredits(item: Record<string, unknown>): boolean {
+  const code = (item.match_failure as { code?: string } | undefined)?.code;
+  return code !== undefined && CREDIT_SKIP_CODES.has(code);
+}
+
+/** List addresses the API skipped because credits ran short, apart from genuine no-matches. */
+function printCreditSkippedItems(items: Record<string, unknown>[]): void {
+  const skipped = items.filter(isSkippedForCredits);
+  if (skipped.length === 0) return;
+  console.log();
+  console.log(
+    chalk.yellow(
+      `! ${skipped.length} ${skipped.length === 1 ? 'address' : 'addresses'} skipped for credits. Retry these once credits are available:`
+    )
+  );
+  for (const item of skipped) {
+    const input = (item.input ?? {}) as Record<string, unknown>;
+    console.log(chalk.dim(`    ${Object.values(input).filter(Boolean).join(', ')}`));
+  }
+}
+
 function printPropertyEnrichResult(title: string, data: PropertyEnrichResponse): void {
   printHeader(title);
   printTotals({
@@ -892,6 +915,7 @@ function printPropertyEnrichResult(title: string, data: PropertyEnrichResponse):
     }));
     printTable(rows, ['matched', 'id', 'address', 'value', 'contacts']);
     printMatchWarnings(data.data);
+    printCreditSkippedItems(data.data);
   }
 
   printCredits(data.credits);
