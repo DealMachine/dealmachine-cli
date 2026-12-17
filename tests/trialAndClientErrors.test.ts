@@ -1,0 +1,235 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockReadConfig } = vi.hoisted(() => ({
+  mockReadConfig: vi.fn(),
+}));
+
+vi.mock('../src/lib/config.js', () => ({
+  readConfig: mockReadConfig,
+  loginCommand: () => 'dm login',
+  notSignedInMessage: () => 'Not signed in.',
+  isApiEnvironment: () => true,
+}));
+
+import { apiRequest, SubscriptionRequiredError } from '../src/lib/client.js';
+import { trial } from '../src/commands/onboarding.js';
+
+describe('CLI API client channel attribution & error hints', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockReadConfig.mockReturnValue({ apiKey: 'dm_sk_test_123', apiEnvironment: 'staging' });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends X-DealMachine-Channel: cli header on authenticated API requests', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ ok: true }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await apiRequest('/account');
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Record<string, string>)['X-DealMachine-Channel']).toBe('cli');
+  });
+
+  it('prints trial link and dm trial --open (not checkout --trial --yes) on 403 subscription_required no_plan', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'subscription_required',
+              message: 'Active subscription required',
+              details: {
+                reason: 'no_plan',
+                upgrade: {
+                  trial_url: 'https://staging.dealmachine.com/comeback?journey=api-trial&utm_medium=cli',
+                },
+              },
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/properties/search')).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('https://staging.dealmachine.com/comeback?journey=api-trial&utm_medium=cli');
+    expect(output).toContain('dm trial --open');
+    expect(output).not.toContain('dm checkout --price-id');
+  });
+
+  it('prints only fix_payment_url on 403 subscription_required payment_failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'subscription_required',
+              message: 'Payment past due',
+              details: {
+                reason: 'payment_failed',
+                fix_payment_url: 'https://staging.dealmachine.com/settings/billing',
+              },
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/properties/search')).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('https://staging.dealmachine.com/settings/billing');
+    expect(output).not.toContain('dm trial --open');
+  });
+
+  it('throws SubscriptionRequiredError when throwOnSubscriptionRequired is enabled', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'subscription_required',
+              message: 'Active subscription required',
+              details: {
+                reason: 'no_plan',
+                upgrade: {
+                  trial_url: 'https://staging.dealmachine.com/comeback?journey=api-trial&utm_medium=cli',
+                },
+              },
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    await expect(
+      apiRequest('/account/plans', { throwOnSubscriptionRequired: true })
+    ).rejects.toBeInstanceOf(SubscriptionRequiredError);
+  });
+
+  it('prints declined-card hint with billing_url and activate_url on 402 payment_failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'payment_failed',
+              message: 'Your card was declined.',
+              details: {
+                billing_url: 'https://staging.dealmachine.com/settings/billing?utm_medium=cli',
+                activate_url: 'https://staging.dealmachine.com/trial/activate?utm_medium=cli',
+              },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/subscription/activate', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('declined');
+    expect(output).toContain('https://staging.dealmachine.com/settings/billing?utm_medium=cli');
+    expect(output).toContain('https://staging.dealmachine.com/trial/activate?utm_medium=cli');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
+  it('prints trial activation hint on 402 trial credits exhausted, and mail wallet hint on mail shortfalls', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_reached',
+              message: 'Not enough data credits',
+              details: {
+                trial_activation: {
+                  is_trialing: true,
+                  activate_url: 'https://staging.dealmachine.com/trial/activate?utm_medium=cli',
+                },
+              },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/properties/search')).rejects.toThrow('EXIT_1');
+    const trialOutput = errSpy.mock.calls.flat().join('\n');
+    expect(trialOutput).toContain('dm subscription activate --yes');
+    expect(trialOutput).toContain('https://staging.dealmachine.com/trial/activate?utm_medium=cli');
+
+    errSpy.mockClear();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'insufficient_mail_funds',
+              message: 'Not enough mail funds',
+              details: {
+                required_cents: 250,
+                available_cents: 100,
+                shortfall_cents: 150,
+              },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    await expect(apiRequest('/mail/campaigns', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const mailOutput = errSpy.mock.calls.flat().join('\n');
+    expect(mailOutput).toContain('mail wallet');
+    expect(mailOutput).not.toContain('dm subscription activate');
+  });
+
+  it('prints a valid dm enrich address command in dm trial quickstart step 3', async () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await trial({});
+    const text = logSpy.mock.calls.flat().join('\n');
+    const match = text.match(/dm enrich address "([^"]+)"/);
+    expect(match).not.toBeNull();
+    expect(text).not.toContain('--address');
+
+    // Verify Commander's real `enrich address` command accepts the printed positional syntax
+    const { program } = await import('../src/index.js');
+    const enrichCmd = program.commands.find((c) => c.name() === 'enrich');
+    const addressCmd = enrichCmd?.commands.find((c) => c.name() === 'address');
+    expect(addressCmd).toBeDefined();
+    expect(addressCmd?.registeredArguments.length).toBeGreaterThanOrEqual(1);
+    const parsed = addressCmd!.parseOptions([match![1]]);
+    expect(parsed.unknown).toEqual([]);
+  });
+});

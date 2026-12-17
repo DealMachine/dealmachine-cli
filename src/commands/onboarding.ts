@@ -3,7 +3,15 @@
  */
 
 import chalk from 'chalk';
-import { apiRequest, getApiBaseUrl, type ApiError } from '../lib/client.js';
+import open from 'open';
+import {
+  apiRequest,
+  buildCliActivateUrl,
+  buildCliTrialUrl,
+  getApiBaseUrl,
+  SubscriptionRequiredError,
+  type ApiError,
+} from '../lib/client.js';
 import { readConfig, writeConfig, type ApiEnvironment } from '../lib/config.js';
 import { createSpinner, printHeader, printJson, printTable } from '../lib/output.js';
 import { CLI_USER_AGENT } from '../version.js';
@@ -48,6 +56,14 @@ interface PublicPlan {
 
 interface PlansResponse {
   plans: PublicPlan[];
+  trial_offer?: {
+    price_cents: number;
+    price_usd: number;
+    days: number;
+    credits: number;
+    summary: string;
+    trial_url: string;
+  };
   free_tier: {
     enrichment_credit_cap: number;
     ai_credit_cap: number;
@@ -63,6 +79,10 @@ interface CheckoutResponse {
   session_id: string;
   expires_at: string;
   payment_status?: 'pending';
+  trial?: boolean;
+  trial_days?: number;
+  trial_price_cents?: number;
+  trial_credits?: number;
   next_step?: string;
 }
 
@@ -90,6 +110,8 @@ async function publicApiRequest<T>(
     headers: {
       'Content-Type': 'application/json',
       'User-Agent': CLI_USER_AGENT,
+      'X-DealMachine-Source': 'cli',
+      'X-DealMachine-Channel': 'cli',
     },
     ...(body && { body: JSON.stringify(body) }),
   });
@@ -111,6 +133,109 @@ function centsToDollars(cents: number): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   })}`;
+}
+
+export async function trial(options: {
+  open?: boolean;
+  checkout?: boolean;
+  priceId?: string;
+  yes?: boolean;
+  env?: ApiEnvironment;
+  json?: boolean;
+}): Promise<void> {
+  if (options.env) {
+    process.env.DM_ENV = options.env;
+  }
+
+  if (options.checkout) {
+    let priceId = options.priceId;
+    if (!priceId) {
+      try {
+        const catalog = await apiRequest<PlansResponse>('/account/plans', {
+          throwOnSubscriptionRequired: true,
+        });
+        const preferred =
+          catalog.plans.find((p) => p.name.toLowerCase() === 'pro' || p.id === 'pro') ??
+          catalog.plans[0];
+        priceId = preferred?.stripe_price_ids.monthly;
+      } catch (err) {
+        if (err instanceof SubscriptionRequiredError && err.reason !== 'payment_failed') {
+          const fallbackUrl = err.trialUrl || buildCliTrialUrl('cli_trial_checkout_fallback');
+          if (options.open) await open(fallbackUrl);
+          if (options.json) {
+            printJson({
+              mode: 'browser_trial',
+              trial_url: fallbackUrl,
+              offer: '$1 for 3 days (50 data credits)',
+              reason: 'api_key_requires_plan',
+              next_step: `Open ${fallbackUrl} to start the $1 for 3 days trial in your browser. Your existing API key activates automatically right after checkout.`,
+            });
+            return;
+          }
+          printHeader('Start $1 Trial in Browser');
+          console.log('  API keys on a free workspace cannot create a Stripe checkout directly.');
+          console.log(`  Start the $1 for 3 days trial (50 credits) here: ${chalk.cyan(fallbackUrl)}`);
+          console.log('  Your API key unlocks automatically as soon as checkout finishes.');
+          console.log();
+          return;
+        }
+        throw err;
+      }
+    }
+    if (!priceId) {
+      console.error(chalk.red('Error: Could not find a monthly plan price ID. Run dm plans first.'));
+      process.exit(1);
+    }
+    await checkout({
+      priceId,
+      trial: true,
+      yes: options.yes,
+      open: options.open,
+      json: options.json,
+    });
+    return;
+  }
+
+  const trialUrl = buildCliTrialUrl('cli_trial_cmd');
+  const activateUrl = buildCliActivateUrl('cli_trial_cmd');
+
+  const payload = {
+    offer: '$1 for 3 days (50 data credits)',
+    price_usd: 1,
+    days: 3,
+    credits: 50,
+    payment_methods: ['apple_pay', 'google_pay', 'stripe_link', 'card'],
+    trial_url: trialUrl,
+    activate_url: activateUrl,
+    steps: [
+      `Open ${trialUrl} and pay $1 (Apple Pay, Google Pay, Stripe Link, or card).`,
+      'Run `dm login` (or grab an API key from Settings > Developer) to authenticate the CLI.',
+      'Use your 50 trial credits with `dm enrich`, `dm properties`, or `dm people`.',
+      'When your 50 trial credits run out, run `dm subscription activate --yes` or open activate_url to unlock full monthly credits immediately.',
+    ],
+  };
+
+  if (options.open) {
+    await open(trialUrl);
+  }
+
+  if (options.json) {
+    printJson({ ...payload, ...(options.open ? { opened: true } : {}) });
+    return;
+  }
+
+  printHeader('DealMachine API Trial — $1 for 3 Days');
+  console.log('  Start immediately with 50 data credits for $1 (Apple Pay, Google Pay, Stripe Link, or card).');
+  console.log();
+  console.log(`  ${chalk.cyan('Start trial:')}     ${chalk.underline(trialUrl)}`);
+  console.log(`  ${chalk.cyan('Upgrade early:')}   ${activateUrl}`);
+  console.log();
+  console.log(chalk.bold('  Quickstart:'));
+  console.log('    1. Click the link above (or run `dm trial --open`) and complete the $1 checkout.');
+  console.log('    2. Run `dm login` to connect this CLI.');
+  console.log('    3. Run `dm enrich address "123 Main St, Austin, TX 78704"`.');
+  console.log('    4. When trial credits run out, run `dm subscription activate --yes` to unlock full monthly credits.');
+  console.log();
 }
 
 export async function signup(options: {
@@ -169,6 +294,9 @@ export async function signup(options: {
     console.log(chalk.yellow('Store this API key securely. It is shown once.'));
     console.log(chalk.dim(`Run ${chalk.cyan('dm login --key <api-key>')} to store it locally.`));
   }
+  console.log(
+    chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
+  );
   console.log();
 }
 
@@ -190,9 +318,14 @@ export async function plans(options: {
     return;
   }
 
-  printHeader('Free API Access');
+  printHeader('Free API Access & $1 Trial');
   console.log('  Counts, supported cost estimates, field discovery and account access cost no data credits.');
-  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment requires a paid plan.`);
+  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment requires a paid plan or trial.`);
+  if (data.trial_offer) {
+    console.log(
+      `  ${chalk.green('API Trial:')} ${data.trial_offer.summary} — ${chalk.cyan(data.trial_offer.trial_url)}`
+    );
+  }
   console.log();
   printHeader('Self-Serve Plans');
   printTable(
@@ -208,6 +341,7 @@ export async function plans(options: {
   );
   console.log();
   for (const plan of data.plans) console.log(`  ${plan.name}: ${plan.features.join('; ')}`);
+  console.log(chalk.dim('Start the $1 3-day trial: dm trial --open  (or dm checkout --price-id <monthly-id> --trial --yes)'));
   console.log(chalk.dim('Use a price ID with dm checkout to review the plan. Add --yes only after approval.'));
   console.log(chalk.dim('Scale and private offer plans are not available through self-serve checkout.'));
   console.log();
@@ -215,7 +349,9 @@ export async function plans(options: {
 
 export async function checkout(options: {
   priceId: string;
+  trial?: boolean;
   yes?: boolean;
+  open?: boolean;
   quantity?: string;
   json?: boolean;
 }): Promise<void> {
@@ -224,23 +360,75 @@ export async function checkout(options: {
     console.error(chalk.red('Error: --quantity must be a positive integer'));
     process.exit(1);
   }
+  if (options.trial && quantity > 1) {
+    console.error(chalk.red('Error: --trial is for 1 seat only. Remove --quantity or omit --trial for multi-seat plans.'));
+    process.exit(1);
+  }
 
-  const catalog = await apiRequest<PlansResponse>('/account/plans');
+  let catalog: PlansResponse;
+  try {
+    catalog = options.trial
+      ? await apiRequest<PlansResponse>('/account/plans', { throwOnSubscriptionRequired: true })
+      : await apiRequest<PlansResponse>('/account/plans');
+  } catch (err) {
+    if (options.trial && err instanceof SubscriptionRequiredError && err.reason !== 'payment_failed') {
+      const fallbackUrl = err.trialUrl || buildCliTrialUrl('cli_checkout_trial_fallback');
+      if (options.open) await open(fallbackUrl);
+      if (options.json) {
+        printJson({
+          mode: 'browser_trial',
+          trial_url: fallbackUrl,
+          offer: '$1 for 3 days (50 data credits)',
+          reason: 'api_key_requires_plan',
+          next_step: `Open ${fallbackUrl} to start the $1 for 3 days trial in your browser. Your existing API key activates automatically right after checkout.`,
+        });
+        return;
+      }
+      printHeader('Start $1 Trial in Browser');
+      console.log('  API keys on a free workspace cannot create a Stripe checkout directly.');
+      console.log(`  Start the $1 for 3 days trial (50 credits) here: ${chalk.cyan(fallbackUrl)}`);
+      console.log('  Your API key unlocks automatically as soon as checkout finishes.');
+      console.log();
+      return;
+    }
+    throw err;
+  }
   const plan = catalog.plans.find(item => Object.values(item.stripe_price_ids).includes(options.priceId));
   if (!plan) {
     console.error(chalk.red('This price is not available for your workspace. Run dm plans again.'));
     process.exit(1);
   }
   const interval = plan.stripe_price_ids.monthly === options.priceId ? 'month' : 'year';
+  if (options.trial && interval !== 'month') {
+    console.error(chalk.red('Error: --trial is only available on monthly plans. Pass a monthly price ID from dm plans.'));
+    process.exit(1);
+  }
   const unitPrice = interval === 'month' ? plan.pricing.monthly_price_cents : plan.pricing.annual_price_cents;
-  const quote = { plan: plan.name, currency: plan.pricing.currency, amount_cents: unitPrice * quantity,
-    billing_interval: interval, quantity, features: plan.features, credits: plan.credits };
+  const quote = {
+    plan: plan.name,
+    currency: plan.pricing.currency,
+    amount_cents: unitPrice * quantity,
+    billing_interval: interval,
+    quantity,
+    ...(options.trial ? { trial: true, trial_price_cents: 100, trial_days: 3, trial_credits: 50 } : {}),
+    features: plan.features,
+    credits: plan.credits,
+  };
   if (!options.yes) {
-    const preview = { checkout_created: false, confirmation_required: true, quote,
-      next_step: 'Review this recurring price with the customer. After explicit approval, rerun with --yes to create a Stripe checkout link. Payment is completed on Stripe.' };
+    const preview = {
+      checkout_created: false,
+      confirmation_required: true,
+      quote,
+      next_step: options.trial
+        ? 'Review the $1 for 3 days trial (50 credits) and recurring monthly price with the customer. After explicit approval, rerun with --yes to create a Stripe checkout link.'
+        : 'Review this recurring price with the customer. After explicit approval, rerun with --yes to create a Stripe checkout link. Payment is completed on Stripe.',
+    };
     if (options.json) printJson(preview);
     else {
-      printHeader('Review Plan');
+      printHeader(options.trial ? 'Review $1 Trial + Plan' : 'Review Plan');
+      if (options.trial) {
+        console.log('  Trial: $1.00 today for 3 days (50 data credits).');
+      }
       console.log(`  ${plan.name}: ${quote.currency.toUpperCase()} ${(quote.amount_cents / 100).toFixed(2)} per ${interval}, ${quantity} seat(s).`);
       console.log(`  ${preview.next_step}`);
     }
@@ -252,6 +440,7 @@ export async function checkout(options: {
     body: {
       price_id: options.priceId,
       quantity,
+      ...(options.trial ? { trial: true } : {}),
     },
   });
   spinner.stop();
@@ -261,10 +450,11 @@ export async function checkout(options: {
     return;
   }
 
-  printHeader('Checkout Pending Payment');
+  printHeader(options.trial ? 'Trial Checkout Pending Payment ($1 for 3 Days)' : 'Checkout Pending Payment');
+  console.log(`  ${chalk.cyan('Plan:')}       ${plan.name} (${quote.currency.toUpperCase()} ${(quote.amount_cents / 100).toFixed(2)}/${interval})`);
   console.log(`  ${chalk.cyan('URL:')}        ${data.checkout_url}`);
   console.log(`  ${chalk.cyan('Session ID:')} ${data.session_id}`);
   console.log(`  ${chalk.cyan('Expires:')}    ${new Date(data.expires_at).toLocaleString()}`);
-  console.log('  Complete payment on Stripe, then run dm account --json and dm usage before retrying paid work.');
+  console.log('  Complete payment on Stripe (Apple Pay, Google Pay, Link, or card), then run dm account --json and dm usage before retrying paid work.');
   console.log();
 }
