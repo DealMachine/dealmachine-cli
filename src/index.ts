@@ -1865,7 +1865,7 @@ Examples:
 program
   .command('recipes')
   .description('List ready-made searches (the app\'s quick filters) with their exact filters')
-  .option('--source-type <type>', 'properties or people (companies with Company discovery)')
+  .option('--source-type <type>', 'properties or people')
   .option('--search <words>', 'Words from the request, such as "tired landlords"; closest first')
   .option('--json', 'Output as JSON')
   .addHelpText(

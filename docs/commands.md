@@ -1343,7 +1343,7 @@ dm recipes --source-type people --search "agents"
 
 | Option                 | Description                                                                 |
 | ---------------------- | --------------------------------------------------------------------------- |
-| `--source-type <type>` | `properties` or `people` (`companies` with Company discovery)               |
+| `--source-type <type>` | `properties` or `people`                                                    |
 | `--search <words>`     | Words from the request; the closest recipes come first                      |
 | `--json`               | Output as JSON                                                              |
 

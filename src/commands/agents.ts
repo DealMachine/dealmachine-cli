@@ -34,6 +34,7 @@ export const CLAUDE_CODE_PERMISSION_ALLOWLIST = [
   'Bash(dm usage *)',
   'Bash(dm filters *)',
   'Bash(dm fields *)',
+  'Bash(dm recipes *)',
   'Bash(dm locations *)',
   'Bash(dm properties count *)',
   'Bash(dm people count *)',
@@ -72,17 +73,19 @@ dm agents install claude-code
 
 ## Credit-Safe Workflow
 
-1. Discover live filters and fields before searches:
+1. For a common search such as absentee owners, tired landlords or investors, pick a recipe and copy its filters exactly. Discover live filters and fields when no recipe fits:
 
 \`\`\`bash
+dm recipes --search "tired landlords" --json
 dm filters --source-type properties --json
 dm fields --source-type properties --json
 \`\`\`
 
-2. Count before any credit-consuming search:
+2. Count before any credit-consuming search. For a number in each of several places, send one count with every place and \`--each-location\`, never one count per place:
 
 \`\`\`bash
 dm properties count -f query.json --json
+dm properties count -f query.json --each-location --json
 dm people count -f query.json --json
 \`\`\`
 
@@ -99,6 +102,7 @@ dm agents playbook
 dm agents skill custom-query
 dm agents install claude-code
 dm agents permissions --json
+dm recipes --json
 dm filters --source-type properties --json
 dm fields --source-type properties --json
 dm properties count -f query.json --json
