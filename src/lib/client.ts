@@ -254,6 +254,14 @@ export async function apiRequest<T>(
         error.error?.code === 'export_limit_exceeded' &&
         typeof details.required_credits === 'number'
       ) {
+        const remaining =
+          typeof details.remaining_credits === 'number' ? details.remaining_credits : 0;
+        const why = typeof details.reason === 'string' ? ` (${details.reason})` : '';
+        console.error(
+          chalk.yellow(
+            `  Needs ${details.required_credits.toLocaleString()} data credits, ${remaining.toLocaleString()} remaining${why}.`
+          )
+        );
         console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
       } else {
         console.error(chalk.dim('  Your plan does not cover this request. Check Billing settings.'));

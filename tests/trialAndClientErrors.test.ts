@@ -158,6 +158,35 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(output).not.toContain('Your plan does not cover this request');
   });
 
+  it('shows required and remaining credits when enrichment is refused with export_limit_exceeded (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Not enough data credits',
+              details: { required_credits: 3, remaining_credits: 0, reason: 'cycle_exhausted' },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Needs 3 data credits');
+    expect(output).toContain('0 remaining');
+    expect(output).toContain('cycle_exhausted');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
   it('prints trial activation hint on 402 trial credits exhausted, and mail wallet hint on mail shortfalls', async () => {
     vi.stubGlobal(
       'fetch',
