@@ -8,6 +8,7 @@ Use these exact Tool IDs. Do not pluralize `property`.
 
 ### Discovery and account
 
+- `dealmachine_recipes`
 - `dealmachine_filters`
 - `dealmachine_fields`
 - `dealmachine_location_search`
@@ -62,7 +63,7 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 
 ### Data discovery and research
 
-- `dm filters`, `dm fields`
+- `dm recipes`, `dm filters`, `dm fields`
 - `dm locations search|autocomplete|get`
 - `dm properties search|count|get|ids|export`
 - `dm properties mailing-address set|remove <property_id>` (writes your team's owner mailing address)

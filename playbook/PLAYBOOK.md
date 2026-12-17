@@ -16,6 +16,7 @@ allowed-tools:
   - Bash(dm account *)
   - Bash(dm usage *)
   - Bash(dm filters *)
+  - Bash(dm recipes *)
   - Bash(dm fields *)
   - Bash(dm locations *)
   - Bash(dm properties count *)
@@ -100,6 +101,20 @@ Before buying, show the exact plan, recurring price, currency, billing interval,
 ### Custom Query via MCP (when enabled on the connected account)
 
 When connected to DealMachine's hosted MCP server (`https://mcp.dealmachine.com`) and the account exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use Custom Query for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls. Load the full Custom Query skill with the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook before writing queries.
+
+---
+
+<!-- shared:search-protocol. The CLI's playbook/PLAYBOOK.md holds the source of this section; the MCP's and the app's playbooks carry an exact copy that their checks compare. -->
+## Search Protocol: Pick the Right Search the First Time
+
+Follow these steps for every property, people or company search. They keep the answer right and avoid refusals and rate limits.
+
+1. **Resolve each place once.** Turn every state, county, city or ZIP the person named into a location (`dealmachine_location_search` or `dm locations`) and reuse it in every later request.
+2. **Pick a recipe before building filters by hand.** Recipes are the ready-made searches the app offers as quick filters: Absentee Owners, Tired Landlords, Vacant Homes, Pre-Foreclosures, High Equity, Real Estate Investors, Real Estate Agents and more. List them with `dealmachine_recipes` (MCP), `dm recipes` (CLI) or `GET /v1/filters/recipes`, with `source_type` set to `properties` or `people`. Copy a recipe's `filters` into the request exactly as listed, then add the person's other criteria. Look filters up only for criteria no recipe covers.
+3. **Count once for the whole area.** One count with every place in `locations` answers "how many". When the person wants a number for each place, send one count with `"count_each_location": true` (CLI: `--each-location`). It returns each place's count and the total in one answer, for up to 15 places. Never count place by place in a loop.
+4. **Then search or export** with the same locations and filters.
+5. **Read a refusal before retrying.** A filter or field that does not exist is refused with the closest ones that do (`closest_filters`, `closest_fields`) and any recipe that fits (`closest_recipes`). Retry once with one of them, copied exactly; never guess another id. After `rate_limit_exceeded`, wait before the next request and never repeat a count you already have.
+<!-- /shared:search-protocol -->
 
 ---
 
@@ -624,6 +639,10 @@ dm usage --json           # Credit usage as JSON
 # Count (FREE)
 dm properties count --body '{"locations": [...], "filters": [...]}'
 dm properties count -f search.json
+dm properties count -f search.json --each-location   # One count for each place and the total, in one request
+
+# Recipes (FREE): the app's quick filters with the exact filters to send
+dm recipes --source-type properties --search "tired landlords" --json
 
 # Search (costs credits)
 dm properties search -f search.json --estimate-cost

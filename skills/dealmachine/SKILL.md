@@ -12,6 +12,7 @@ allowed-tools:
   - Bash(dm account *)
   - Bash(dm usage *)
   - Bash(dm filters *)
+  - Bash(dm recipes *)
   - Bash(dm fields *)
   - Bash(dm locations *)
   - Bash(dm properties count *)
@@ -73,7 +74,8 @@ Ask one focused question only when a missing detail would materially change the 
 
 ### Discovery
 
-- Use `dealmachine_filters` to find valid property or people filters.
+- Use `dealmachine_recipes` first: the app's quick filters (Absentee Owners, Tired Landlords, Vacant Homes, Real Estate Agents and more) with the exact filters to send. Copy a recipe's filters as they are.
+- Use `dealmachine_filters` to find valid property or people filters for criteria no recipe covers.
 - Use `dealmachine_fields` to find valid output fields.
 - Use `dealmachine_location_search` to resolve supported locations.
 - Use `dealmachine_usage` before large paid operations.
@@ -81,7 +83,7 @@ Ask one focused question only when a missing detail would materially change the 
 
 ### Property workflows
 
-- Use `dealmachine_property_count` before a broad search.
+- Use `dealmachine_property_count` before a broad search. For a number in each of several places, send one count with `count_each_location: true` instead of one count per place.
 - Use `dealmachine_property_search` for a limited result set.
 - Use `dealmachine_property_get` or `dealmachine_property_get_many` for known IDs.
 - Use `dealmachine_property_export` only after confirming scope and credit impact.
@@ -112,9 +114,11 @@ Run `dm --help` or a command-specific `--help` when exact syntax is uncertain.
 Common patterns:
 
 ```bash
+dm recipes --source-type properties --search "absentee owners" --json
 dm filters --source-type properties --search "absentee owner" --json
 dm fields --source-type properties --search "equity" --json
 dm properties count --body-file search.json --json
+dm properties count -f search.json --each-location --json
 dm properties search --body-file search.json --estimate-cost --json
 dm properties search --body-file search.json --json --yes
 dm enrich address "123 Main St, Austin, TX" --json

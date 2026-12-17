@@ -28,6 +28,7 @@ import { peopleExport, peopleGet, peopleIds, peopleSearch } from '../../src/comm
 import { phonesDnc } from '../../src/commands/phones.js';
 import { propertiesCount, propertiesExport, propertiesGet, propertiesIds, propertiesSearch } from '../../src/commands/properties.js';
 import { prospectsList } from '../../src/commands/prospects.js';
+import { recipes } from '../../src/commands/recipes.js';
 import { usage } from '../../src/commands/usage.js';
 
 beforeEach(() => {
@@ -355,5 +356,78 @@ describe('lists, exports, filters, usage, and phone display', () => {
     expect(rendered).toContain('Remaining:    500');
     expect(rendered).toContain('Monthly left: 200');
     expect(rendered).toContain('Extra left:   300');
+  });
+});
+
+describe('recipes and one count for many places (APP-28438)', () => {
+  it('lists recipes for one search, closest to the words first, as the API answers them', async () => {
+    const answer = {
+      data: [
+        {
+          recipe_id: 'tired_landlord',
+          name: 'Tired Landlords',
+          description: 'Rental properties held 15+ years.',
+          source_type: 'properties',
+          section: 'Owner',
+          premium: false,
+          filters: [{ filter_id: 'has_tired_landlords', operator: 'is_boolean', value: true }],
+        },
+      ],
+    };
+    mockApiRequest.mockResolvedValueOnce(answer);
+    await recipes({ sourceType: 'properties', search: 'tired landlords', json: true });
+    expect(mockApiRequest).toHaveBeenLastCalledWith('/filters/recipes', {
+      query: { source_type: 'properties', search: 'tired landlords' },
+    });
+    expect(printJson).toHaveBeenLastCalledWith(answer);
+
+    mockApiRequest.mockResolvedValueOnce(answer);
+    const finish = captureLog();
+    await recipes({});
+    finish();
+    expect(mockApiRequest).toHaveBeenLastCalledWith('/filters/recipes', { query: {} });
+    expect(printTable).toHaveBeenLastCalledWith(
+      [expect.objectContaining({ recipe_id: 'tired_landlord', filters: 'has_tired_landlords is_boolean true' })],
+      ['recipe_id', 'name', 'source', 'premium', 'filters']
+    );
+  });
+
+  it('asks for each place counted on its own with --each-location, and prints a row for each place', async () => {
+    const zips = ['63101', '63102'].map((code) => ({ type: 'zip_code', code }));
+    mockParseRequestBody.mockResolvedValueOnce({ locations: zips });
+    mockApiRequest.mockResolvedValueOnce({
+      total_properties: 900,
+      total_people: 0,
+      total_results: 900,
+      locations: zips.map((location, index) => ({
+        index,
+        location,
+        total_properties: 400 + index * 100,
+        total_people: 0,
+        total_results: 400 + index * 100,
+      })),
+    });
+    const finish = captureLog();
+    await propertiesCount({ file: 'zips.json', eachLocation: true });
+    finish();
+    expect(mockApiRequest).toHaveBeenLastCalledWith('/properties/search/count', {
+      method: 'POST',
+      body: { locations: zips, count_each_location: true },
+    });
+    expect(printTable).toHaveBeenLastCalledWith(
+      [
+        { place: 'zip_code 63101', properties: '400', people: '0', total: '400' },
+        { place: 'zip_code 63102', properties: '500', people: '0', total: '500' },
+      ],
+      ['place', 'properties', 'people', 'total']
+    );
+
+    mockParseRequestBody.mockResolvedValueOnce({ locations: zips });
+    mockApiRequest.mockResolvedValueOnce({ total_properties: 900, total_people: 0, total_results: 900 });
+    await propertiesCount({ file: 'zips.json', json: true });
+    expect(mockApiRequest).toHaveBeenLastCalledWith('/properties/search/count', {
+      method: 'POST',
+      body: { locations: zips },
+    });
   });
 });

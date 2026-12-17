@@ -30,6 +30,7 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [Mail campaigns](#mail-campaign-commands) -- `list`, `create`, `get`, `add-properties`, `estimate-add`, `pause`, `resume`, `end`
   - [Tasks](#tasks-commands) -- `list`, `get`, `create`, `update`, `delete`
   - [Filters](#filters-commands) -- list available search filters
+  - [Recipes](#recipes-commands) -- ready-made searches with their exact filters
   - [Fields](#fields-commands) -- list available data fields
   - [Activity](#activity-commands) -- `search`, `get`
   - [Addresses](#addresses-commands) -- `autocomplete`, `validate`
@@ -504,7 +505,10 @@ Count properties matching filters without consuming credits.
 dm properties count --body '{"locations": [{"type": "state", "code": "TX"}]}'
 dm properties count -f filters.json --json
 dm properties count --saved-search <id>
+dm properties count -f zips.json --each-location --json
 ```
+
+`--each-location` also counts each place in `locations` on its own, in the same request, for up to 15 places. The answer adds a `locations` list with each place's counts in the order sent, beside the totals for the whole area. A place inside another counts in both places and once in the totals. Use it instead of one count for each place.
 
 #### `dm properties get <id>`
 
@@ -1322,6 +1326,26 @@ dm filters --group-id building_information --json
 | `--search <term>`      | Search filters by name   |
 | `--page <n>`           | Page number              |
 | `--per-page <n>`       | Results per page         |
+
+---
+
+### Recipes Commands
+
+#### `dm recipes`
+
+List the searches the app offers as quick filters, such as Absentee Owners, Tired Landlords, Vacant Homes and Real Estate Agents, each with the exact filters it applies. Copy a recipe's `filters` into `dm properties count`, `search` or `export` as they are, then add other filters beside them. Listing recipes spends no credits.
+
+```bash
+dm recipes --source-type properties --json
+dm recipes --source-type properties --search "tired landlords" --json
+dm recipes --source-type people --search "agents"
+```
+
+| Option                 | Description                                                                 |
+| ---------------------- | --------------------------------------------------------------------------- |
+| `--source-type <type>` | `properties` or `people` (`companies` with Company discovery)               |
+| `--search <words>`     | Words from the request; the closest recipes come first                      |
+| `--json`               | Output as JSON                                                              |
 
 ---
 
