@@ -67,6 +67,8 @@ export class SubscriptionRequiredError extends Error {
   }
 }
 
+const CREDIT_BALANCE_HINT = '  Check your data credit balance with dm usage before retrying.';
+
 /** Thrown instead of exiting when a caller asked to keep going after a 402 refusal. */
 export class PaymentRequiredError extends Error {
   readonly status = 402;
@@ -273,14 +275,18 @@ export async function apiRequest<T>(
         typeof details.required_credits === 'number'
       ) {
         const remaining =
-          typeof details.remaining_credits === 'number' ? details.remaining_credits : 0;
+          typeof details.remaining_credits === 'number'
+            ? `, ${details.remaining_credits.toLocaleString()} remaining`
+            : '';
         const why = typeof details.reason === 'string' ? ` (${details.reason})` : '';
         console.error(
           chalk.yellow(
-            `  Needs ${details.required_credits.toLocaleString()} data credits, ${remaining.toLocaleString()} remaining${why}.`
+            `  Needs ${details.required_credits.toLocaleString()} data credits${remaining}${why}.`
           )
         );
-        console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
+        console.error(chalk.dim(CREDIT_BALANCE_HINT));
+      } else if (error.error?.code === 'export_limit_reached') {
+        console.error(chalk.dim(CREDIT_BALANCE_HINT));
       } else if (error.error?.code === 'api_key_daily_credit_limit') {
         console.error(
           chalk.yellow("  This API key's daily data credit limit was reached. It resets at midnight UTC.")

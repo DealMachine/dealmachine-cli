@@ -187,6 +187,54 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(output).not.toContain('Your plan does not cover this request');
   });
 
+  it('does not claim 0 remaining when export_limit_exceeded carries no remaining_credits (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Not enough data credits',
+              details: { required_credits: 3 },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Needs 3 data credits.');
+    expect(output).not.toContain('remaining');
+  });
+
+  it('gives the credit balance hint, not the plan hint, on a bare 402 export_limit_reached (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          { error: { code: 'export_limit_reached', message: 'Export limit reached' } },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Check your data credit balance with dm usage before retrying.');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
   it('says the API key daily data credit limit was reached and shows its details (APP-15478)', async () => {
     vi.stubGlobal(
       'fetch',

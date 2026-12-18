@@ -151,7 +151,12 @@ function mergeResponses(responses: EnrichResponse[]): EnrichResponse {
 }
 
 const CREDIT_SKIP_CODES = new Set(['export_limit_reached', 'api_key_daily_credit_limit']);
-const CREDIT_REFUSAL_CODES = new Set(['export_limit_exceeded', 'api_key_daily_credit_limit']);
+const CREDIT_REFUSAL_CODES = new Set([
+  'export_limit_exceeded',
+  'export_limit_reached',
+  'api_key_daily_credit_limit',
+]);
+const API_KEY_DAILY_LIMIT_CODE = 'api_key_daily_credit_limit';
 const PAYMENT_REQUIRED_STATUS = 402;
 
 function isSkippedForCredits(item: Record<string, unknown>): boolean {
@@ -182,6 +187,22 @@ function isCreditRefusal(error: unknown): boolean {
 
 function hasSkippedItems(response: EnrichResponse): boolean {
   return Array.isArray(response.data) && response.data.some(isSkippedForCredits);
+}
+
+/** Names the limit that stopped the run: the API key's daily limit, or the data credit balance. */
+function creditLimitLabel(response: EnrichResponse): string {
+  const hitKeyLimit =
+    Array.isArray(response.data) &&
+    response.data.some(
+      (item) => (item.match_failure as { code?: string } | undefined)?.code === API_KEY_DAILY_LIMIT_CODE
+    );
+  return hitKeyLimit ? "API key's daily data credit limit" : 'Data credit limit';
+}
+
+/** The refusal's own words without a closing period, so the progress line adds only one. */
+function refusalMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : 'payment required';
+  return message.replace(/\.+$/, '');
 }
 
 /**
@@ -221,7 +242,7 @@ async function runBatchEnrichment(opts: {
       if (responses.length === 0) process.exit(1);
       const reason = isCreditRefusal(error)
         ? 'refused for credits'
-        : `refused: ${error instanceof Error ? error.message : 'payment required'}`;
+        : `refused: ${refusalMessage(error)}`;
       spinner.warn(`Batch ${batchNum}/${totalBatches} was ${reason}. Keeping earlier results.`);
       notSent = items.slice(i);
       process.exitCode = 1;
@@ -230,7 +251,7 @@ async function runBatchEnrichment(opts: {
     responses.push(data);
 
     if (hitCreditLimit(data)) {
-      spinner.warn(`Data credit limit reached at batch ${batchNum}/${totalBatches}`);
+      spinner.warn(`${creditLimitLabel(data)} reached at batch ${batchNum}/${totalBatches}`);
       notSent = items.slice(i + API_BATCH_LIMIT);
       break;
     }

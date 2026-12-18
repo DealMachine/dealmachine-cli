@@ -463,6 +463,46 @@ describe('lists, exports, filters, usage, and phone display', () => {
       expect(warned).toContain('Your saved payment method was declined');
     });
 
+    it('ends the refusal line with one period when the 402 message already ends with one (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Your card was declined.'), { status: 402, code: 'payment_failed' })
+      );
+      expect(warned).toContain('Your card was declined. Keeping earlier results.');
+      expect(warned).not.toContain('..');
+    });
+
+    it('treats a 402 export_limit_reached as a credit refusal (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Export limit reached'), { status: 402, code: 'export_limit_reached' })
+      );
+      expect(warned).toContain('refused for credits');
+    });
+
+    const firstBatchWarning = async (skipCode: string) => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [{ input: { full_address: '250 Batch St, Austin, TX' }, matched: false, match_failure: { code: skipCode } }],
+        totals: okTotals,
+        credits,
+      });
+      vi.mocked(createSpinner).mockClear();
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      const spinner = vi.mocked(createSpinner).mock.results[0].value as { warn: ReturnType<typeof vi.fn> };
+      return spinner.warn.mock.calls.flat().join('\n');
+    };
+
+    it("names the API key's daily limit in the progress line when items were skipped for it (APP-15478)", async () => {
+      const warned = await firstBatchWarning('api_key_daily_credit_limit');
+      expect(warned).toContain("API key's daily data credit limit reached at batch 1/2");
+      expect(warned).not.toContain('Data credit limit reached');
+    });
+
+    it('keeps the data credit wording in the progress line when items were skipped for the balance (APP-15478)', async () => {
+      const warned = await firstBatchWarning('export_limit_reached');
+      expect(warned).toContain('Data credit limit reached at batch 1/2');
+    });
+
     it('keeps the results already received and exits non-zero when a later batch is refused with a 402', async () => {
       mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
       const firstBatch = {
