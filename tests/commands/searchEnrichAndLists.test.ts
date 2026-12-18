@@ -14,10 +14,10 @@ vi.mock('../../src/lib/output.js', () => ({
   printPagination: vi.fn(), printTotals: vi.fn(), printCredits: vi.fn(), printWarning: mockPrintWarning,
   truncate: vi.fn((value: string) => value),
   formatCurrency: vi.fn((value: unknown) => String(value)),
-  createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), text: '' })),
+  createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), warn: vi.fn(), succeed: vi.fn(), text: '' })),
 }));
 
-import { printJson, printKeyValue, printTable } from '../../src/lib/output.js';
+import { createSpinner, printJson, printKeyValue, printTable } from '../../src/lib/output.js';
 import { comps } from '../../src/commands/comps.js';
 import { drivingGet, drivingList } from '../../src/commands/driving.js';
 import { enrichAddress, enrichApn, enrichEmail, enrichLatLng, enrichName, enrichPhone } from '../../src/commands/enrich.js';
@@ -42,7 +42,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  process.exitCode = undefined;
+});
 
 const captureLog = () => {
   const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
@@ -284,6 +287,240 @@ describe('lists, exports, filters, usage, and phone display', () => {
       await expect(exportRecords({ addressFormat: 'split', json: true })).rejects.toThrow('--address-format must be full or parsed');
       expect(mockApiRequest).not.toHaveBeenCalled();
     }
+  });
+
+  it('lists addresses skipped for credits apart from no-matches so they can be retried (APP-15478)', async () => {
+    mockApiRequest.mockResolvedValue({
+      data: [
+        { input: { full_address: '1 Main St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' },
+        { input: { full_address: '2 Oak Ave, Austin, TX' }, matched: false, match_failure: { code: 'export_limit_reached' } },
+        { input: { street: '3 Pine Rd', city: 'Dallas', state: 'TX' }, matched: false, match_failure: { code: 'api_key_daily_credit_limit' } },
+        { input: { full_address: '4 Nowhere Ln' }, matched: false, match_failure: { code: 'no_match' } },
+      ],
+      totals: { submitted: 4, matched: 1, unmatched: 3 },
+      credits: { used: 1, properties: 1, people: 0, deduplicated: 0 },
+      warning: 'Some addresses were skipped because they did not fit your remaining credits.',
+    });
+    const finish = captureLog();
+    await enrichAddress('1 Main St, Austin, TX', {});
+    const out = finish();
+    expect(out).toContain('2 inputs skipped for credits');
+    expect(out).toContain('2 Oak Ave, Austin, TX');
+    expect(out).toContain('3 Pine Rd, Dallas, TX');
+    expect(out).not.toContain('4 Nowhere Ln');
+  });
+
+  it('lists email inputs skipped for credits and inputs never sent, and keeps no-match as no match (APP-15478)', async () => {
+    mockApiRequest.mockResolvedValue({
+      data: [
+        { input: { email: 'ok@example.com' }, matched: true, contacts: [{ dm_person_id: 'per_1', full_name: 'JANE DOE' }] },
+        { input: { email: 'skipped@example.com' }, matched: false, match_failure: { code: 'export_limit_reached' } },
+        { input: { email: 'nobody@example.com' }, matched: false, match_failure: { code: 'no_match' } },
+      ],
+      totals: { submitted: 3, matched: 1, unmatched: 2 },
+      credits: { used: 1, properties: 0, people: 1, deduplicated: 0 },
+      not_sent: [{ email: 'unsent1@example.com' }, { email: 'unsent2@example.com' }],
+    });
+    const finish = captureLog();
+    await enrichEmail('ok@example.com', {});
+    const out = finish();
+    expect(out).toContain('1 input skipped for credits');
+    expect(out).toContain('skipped@example.com');
+    expect(out).toContain('Not sent: 2 inputs');
+    expect(out).toContain('unsent1@example.com');
+    expect(out).toContain('unsent2@example.com');
+    expect(out).toMatch(/nobody@example\.com — .*no match/);
+    expect(out).not.toMatch(/skipped@example\.com — .*no match/);
+  });
+
+  it('words the credit-skipped retry line generically for property lookups too (APP-15478)', async () => {
+    mockApiRequest.mockResolvedValue({
+      data: [{ input: { apn: '123' }, matched: false, match_failure: { code: 'export_limit_reached' } }],
+      totals: { submitted: 1, matched: 0, unmatched: 1 },
+      credits: { used: 0, properties: 0, people: 0, deduplicated: 0 },
+    });
+    const finish = captureLog();
+    await enrichApn('123', { state: 'TX' });
+    expect(finish()).toContain('1 input skipped for credits');
+  });
+
+  describe('batched address enrichment under a credit limit (APP-15478)', () => {
+    const makeAddresses = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({ full_address: `${i + 1} Batch St, Austin, TX` }));
+    const okTotals = { submitted: 250, matched: 249, unmatched: 1 };
+    const credits = { used: 249, properties: 249, people: 0, deduplicated: 0 };
+
+    it('stops sending batches when the API key daily limit skips an item, and lists skipped and unsent addresses', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [
+          { input: { full_address: '1 Batch St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' },
+          {
+            input: { full_address: '250 Batch St, Austin, TX' },
+            matched: false,
+            match_failure: { code: 'api_key_daily_credit_limit', reason: 'Daily limit reached' },
+          },
+        ],
+        totals: okTotals,
+        credits,
+        warning: 'This API key reached its daily limit of 500 data credits. The limit resets at midnight UTC.',
+      });
+      const finish = captureLog();
+      await enrichAddress(undefined, { body: '{}' });
+      const out = finish();
+      expect(mockApiRequest).toHaveBeenCalledTimes(1);
+      expect(out).toContain('1 input skipped for credits');
+      expect(out).toContain('250 Batch St, Austin, TX');
+      expect(out).toContain('Not sent: 50 inputs');
+      expect(out).toContain('251 Batch St, Austin, TX');
+      expect(out).toContain('300 Batch St, Austin, TX');
+    });
+
+    it('exits non-zero when a later batch of a 200 run skipped an item for credits (APP-15478)', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest
+        .mockResolvedValueOnce({ data: [], totals: okTotals, credits })
+        .mockResolvedValueOnce({
+          data: [{ input: { full_address: '300 Batch St, Austin, TX' }, matched: false, match_failure: { code: 'export_limit_reached' } }],
+          totals: { submitted: 50, matched: 49, unmatched: 1 },
+          credits,
+        });
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits non-zero when a single-request lookup skipped an item for credits (APP-15478)', async () => {
+      mockApiRequest.mockResolvedValueOnce({
+        data: [{ input: { email: 'a@example.com' }, matched: false, match_failure: { code: 'api_key_daily_credit_limit' } }],
+        totals: { submitted: 1, matched: 0, unmatched: 1 },
+        credits,
+      });
+      captureLog();
+      await enrichEmail('a@example.com', { json: true });
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits non-zero when a single-request lookup reports unsent inputs (APP-15478)', async () => {
+      mockApiRequest.mockResolvedValueOnce({
+        data: [], totals: { submitted: 0, matched: 0, unmatched: 0 }, credits,
+        not_sent: [{ phone: '5125551234' }],
+      });
+      captureLog();
+      await enrichPhone('5125551234', { json: true });
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('exits non-zero when batches were left unsent after a 200 (APP-15478)', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [{ input: { full_address: '1 Batch St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' }],
+        totals: okTotals,
+        credits,
+        warning: 'Data credit limit reached',
+      });
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('leaves the exit code alone when every item was looked up or is a plain no match (APP-15478)', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(2) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [{ input: { full_address: '2 Batch St, Austin, TX' }, matched: false, match_failure: { code: 'no_match' } }],
+        totals: { submitted: 2, matched: 1, unmatched: 1 },
+        credits,
+      });
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    const refuseSecondBatch = async (error: Error) => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest
+        .mockResolvedValueOnce({ data: [], totals: okTotals, credits })
+        .mockRejectedValueOnce(error);
+      vi.mocked(createSpinner).mockClear();
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      const spinner = vi.mocked(createSpinner).mock.results[0].value as { warn: ReturnType<typeof vi.fn> };
+      return spinner.warn.mock.calls.flat().join('\n');
+    };
+
+    it('says refused for credits only when the 402 is a credit refusal (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Export limit exceeded'), { status: 402, code: 'export_limit_exceeded' })
+      );
+      expect(warned).toContain('refused for credits');
+    });
+
+    it('shows the 402 message itself when the refusal is not about credits (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Your saved payment method was declined'), { status: 402, code: 'payment_failed' })
+      );
+      expect(warned).not.toContain('refused for credits');
+      expect(warned).toContain('Your saved payment method was declined');
+    });
+
+    it('ends the refusal line with one period when the 402 message already ends with one (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Your card was declined.'), { status: 402, code: 'payment_failed' })
+      );
+      expect(warned).toContain('Your card was declined. Keeping earlier results.');
+      expect(warned).not.toContain('..');
+    });
+
+    it('treats a 402 export_limit_reached as a credit refusal (APP-15478)', async () => {
+      const warned = await refuseSecondBatch(
+        Object.assign(new Error('Export limit reached'), { status: 402, code: 'export_limit_reached' })
+      );
+      expect(warned).toContain('refused for credits');
+    });
+
+    const firstBatchWarning = async (skipCode: string) => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      mockApiRequest.mockResolvedValueOnce({
+        data: [{ input: { full_address: '250 Batch St, Austin, TX' }, matched: false, match_failure: { code: skipCode } }],
+        totals: okTotals,
+        credits,
+      });
+      vi.mocked(createSpinner).mockClear();
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      const spinner = vi.mocked(createSpinner).mock.results[0].value as { warn: ReturnType<typeof vi.fn> };
+      return spinner.warn.mock.calls.flat().join('\n');
+    };
+
+    it("names the API key's daily limit in the progress line when items were skipped for it (APP-15478)", async () => {
+      const warned = await firstBatchWarning('api_key_daily_credit_limit');
+      expect(warned).toContain("API key's daily data credit limit reached at batch 1/2");
+      expect(warned).not.toContain('Data credit limit reached');
+    });
+
+    it('keeps the data credit wording in the progress line when items were skipped for the balance (APP-15478)', async () => {
+      const warned = await firstBatchWarning('export_limit_reached');
+      expect(warned).toContain('Data credit limit reached at batch 1/2');
+    });
+
+    it('keeps the results already received and exits non-zero when a later batch is refused with a 402', async () => {
+      mockParseRequestBody.mockResolvedValue({ data: makeAddresses(300) });
+      const firstBatch = {
+        data: [{ input: { full_address: '1 Batch St, Austin, TX' }, matched: true, dm_property_id: 'prop_1' }],
+        totals: okTotals,
+        credits,
+      };
+      mockApiRequest
+        .mockResolvedValueOnce(firstBatch)
+        .mockRejectedValueOnce(Object.assign(new Error('Export limit exceeded'), { status: 402 }));
+      captureLog();
+      await enrichAddress(undefined, { body: '{}', json: true });
+      expect(mockApiRequest).toHaveBeenCalledTimes(2);
+      const printed = vi.mocked(printJson).mock.calls[0][0] as { data: unknown[]; not_sent?: unknown[] };
+      expect(printed.data).toEqual(firstBatch.data);
+      expect(printed.not_sent).toHaveLength(50);
+      expect(process.exitCode).toBe(1);
+    });
   });
 
   it('preserves phone carrier in JSON, keeps human phone/DNC text clean, and never marks unknown DNC as OK (DEA-2144)', async () => {

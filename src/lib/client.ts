@@ -67,6 +67,20 @@ export class SubscriptionRequiredError extends Error {
   }
 }
 
+const CREDIT_BALANCE_HINT = '  Check your data credit balance with dm usage before retrying.';
+
+/** Thrown instead of exiting when a caller asked to keep going after a 402 refusal. */
+export class PaymentRequiredError extends Error {
+  readonly status = 402;
+  constructor(
+    message: string,
+    readonly code?: string
+  ) {
+    super(message);
+    this.name = 'PaymentRequiredError';
+  }
+}
+
 export interface ApiError {
   error?: {
     code?: string;
@@ -125,6 +139,12 @@ export async function apiRequest<T>(
      * (such as `dm trial --checkout` on a free API key) can fall back to the browser URL.
      */
     throwOnSubscriptionRequired?: boolean;
+    /**
+     * When true, a 402 refusal prints its usual message and hints, then throws
+     * `PaymentRequiredError` instead of exiting, so a batch loop can keep the results it
+     * already has.
+     */
+    throwOnPaymentRequired?: boolean;
     /**
      * Lets a Command say what a refusal means when the API's own words would mislead. Return
      * nothing to keep the usual message and hints.
@@ -254,7 +274,29 @@ export async function apiRequest<T>(
         error.error?.code === 'export_limit_exceeded' &&
         typeof details.required_credits === 'number'
       ) {
-        console.error(chalk.dim('  Check your data credit balance with dm usage before retrying.'));
+        const remaining =
+          typeof details.remaining_credits === 'number'
+            ? `, ${details.remaining_credits.toLocaleString()} remaining`
+            : '';
+        const why = typeof details.reason === 'string' ? ` (${details.reason})` : '';
+        console.error(
+          chalk.yellow(
+            `  Needs ${details.required_credits.toLocaleString()} data credits${remaining}${why}.`
+          )
+        );
+        console.error(chalk.dim(CREDIT_BALANCE_HINT));
+      } else if (error.error?.code === 'export_limit_reached') {
+        console.error(chalk.dim(CREDIT_BALANCE_HINT));
+      } else if (error.error?.code === 'api_key_daily_credit_limit') {
+        console.error(
+          chalk.yellow("  This API key's daily data credit limit was reached. It resets at midnight UTC.")
+        );
+        if (typeof details.daily_credit_limit === 'number') {
+          console.error(chalk.dim(`  Daily limit: ${details.daily_credit_limit.toLocaleString()}`));
+        }
+        if (typeof details.daily_credits_remaining === 'number') {
+          console.error(chalk.dim(`  Left today: ${details.daily_credits_remaining.toLocaleString()}`));
+        }
       } else {
         console.error(chalk.dim('  Your plan does not cover this request. Check Billing settings.'));
       }
@@ -264,6 +306,9 @@ export async function apiRequest<T>(
       console.error(chalk.dim('  Resource not found. Verify the ID is correct.'));
     } else if (response.status === 429) {
       console.error(chalk.dim('  Rate limited. Wait a moment and retry.'));
+    }
+    if (options.throwOnPaymentRequired && response.status === 402) {
+      throw new PaymentRequiredError(message, error.error?.code);
     }
     process.exit(1);
   }

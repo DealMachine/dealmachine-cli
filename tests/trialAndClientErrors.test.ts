@@ -158,6 +158,139 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(output).not.toContain('Your plan does not cover this request');
   });
 
+  it('shows required and remaining credits when enrichment is refused with export_limit_exceeded (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Not enough data credits',
+              details: { required_credits: 3, remaining_credits: 0, reason: 'cycle_exhausted' },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Needs 3 data credits');
+    expect(output).toContain('0 remaining');
+    expect(output).toContain('cycle_exhausted');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
+  it('does not claim 0 remaining when export_limit_exceeded carries no remaining_credits (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Not enough data credits',
+              details: { required_credits: 3 },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Needs 3 data credits.');
+    expect(output).not.toContain('remaining');
+  });
+
+  it('gives the credit balance hint, not the plan hint, on a bare 402 export_limit_reached (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          { error: { code: 'export_limit_reached', message: 'Export limit reached' } },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('Check your data credit balance with dm usage before retrying.');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
+  it('says the API key daily data credit limit was reached and shows its details (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'api_key_daily_credit_limit',
+              message: 'Daily credit limit reached',
+              details: {
+                daily_credit_limit: 500,
+                daily_credits_remaining: 12,
+                resets_at: '2026-12-18T00:00:00.000Z',
+              },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain("API key's daily data credit limit was reached");
+    expect(output).toContain('midnight UTC');
+    expect(output).toContain('Daily limit: 500');
+    expect(output).toContain('Left today: 12');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
+  it('omits the daily limit figures when the 402 details do not carry them (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          { error: { code: 'api_key_daily_credit_limit', message: 'Daily credit limit reached' } },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(apiRequest('/enrichment/address', { method: 'POST', body: {} })).rejects.toThrow('EXIT_1');
+    const output = errSpy.mock.calls.flat().join('\n');
+    expect(output).toContain('midnight UTC');
+    expect(output).not.toContain('Daily limit:');
+    expect(output).not.toContain('Your plan does not cover this request');
+  });
+
   it('prints trial activation hint on 402 trial credits exhausted, and mail wallet hint on mail shortfalls', async () => {
     vi.stubGlobal(
       'fetch',
@@ -213,6 +346,34 @@ describe('CLI API client channel attribution & error hints', () => {
     const mailOutput = errSpy.mock.calls.flat().join('\n');
     expect(mailOutput).toContain('mail wallet');
     expect(mailOutput).not.toContain('dm subscription activate');
+  });
+
+  it('prints the 402 message then throws, instead of exiting, when the caller asks to keep going (APP-15478)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        Response.json(
+          {
+            error: {
+              code: 'export_limit_exceeded',
+              message: 'Export limit exceeded',
+              details: { required_credits: 6, remaining_credits: 2, reason: 'account_balance' },
+            },
+          },
+          { status: 402 }
+        )
+      )
+    );
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('EXIT_1');
+    }) as never);
+
+    await expect(
+      apiRequest('/enrichment/address', { method: 'POST', body: {}, throwOnPaymentRequired: true })
+    ).rejects.toMatchObject({ status: 402, message: 'Export limit exceeded', code: 'export_limit_exceeded' });
+    expect(exitSpy).not.toHaveBeenCalled();
+    expect(errSpy.mock.calls.flat().join('\n')).toContain('Needs 6 data credits, 2 remaining');
   });
 
   it('prints a valid dm enrich address command in dm trial quickstart step 3', async () => {

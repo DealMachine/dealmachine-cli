@@ -1544,7 +1544,11 @@ The `enrich` commands detect `.csv` files by extension and auto-parse them. Expe
 | `enrich email`   | `email`                 | `email_address`                      |
 | `enrich phone`   | `phone`                 | `phone_number`                       |
 
-Batches larger than 250 items are automatically chunked with progress spinners. If an export limit is reached mid-batch, the CLI stops and returns results collected so far.
+Batches larger than 250 items are automatically chunked with progress spinners. If your data credits or the API key's daily credit limit run out mid-batch, the CLI stops sending batches and keeps the results collected so far:
+
+- Items the API left out for credits come back with `matched: false` and a `match_failure.code` of `export_limit_reached` or `api_key_daily_credit_limit`. The CLI lists them as skipped for credits, apart from plain no-matches, so you can retry them.
+- Inputs in batches that were never sent are listed as not sent. With `--json`, they are in a top-level `not_sent` array of the original inputs. The array is added only when something was left unsent, so existing scripts that read the response keep working.
+- A run that skipped items for credits or left inputs unsent exits with code 1, even though the results it did get are printed. A run where every item was looked up, including plain no-matches, exits with code 0.
 
 ---
 
