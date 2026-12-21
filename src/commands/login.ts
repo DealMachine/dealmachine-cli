@@ -161,6 +161,14 @@ async function loginWithKey(apiKey: string, env: 'local' | 'staging' | 'producti
   const spinner = createSpinner('Verifying API key...').start();
   const result = await verifyCredentials(apiKey);
 
+  if (result.awaitingEmailConfirmation) {
+    spinner.fail('API key is not on yet');
+    console.error(
+      chalk.red('\nThis key is off until you open the link DealMachine emailed you and confirm it.')
+    );
+    process.exit(1);
+  }
+
   if (!result.valid || !result.organization) {
     spinner.fail('Invalid API key');
     console.error(chalk.red('\nThe API key could not be verified.'));

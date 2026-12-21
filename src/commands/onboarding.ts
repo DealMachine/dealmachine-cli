@@ -24,6 +24,8 @@ interface SignupResponse {
     name: string;
     slug: string;
   };
+  /** True when the key is off until the link emailed to the address is used. */
+  email_confirmation_required?: boolean;
   message: string;
 }
 
@@ -277,7 +279,13 @@ export async function signup(options: {
   if (options.json) {
     if (options.login) {
       const { api_key: _credential, ...account } = data;
-      printJson({ ...account, api_key_saved: true, message: 'Account created and credential saved locally.' });
+      printJson({
+        ...account,
+        api_key_saved: true,
+        message: data.email_confirmation_required
+          ? `Account created and credential saved locally. The key is off until you open the link we emailed to ${options.email}.`
+          : 'Account created and credential saved locally.',
+      });
     } else printJson(data);
     return;
   }
@@ -293,6 +301,13 @@ export async function signup(options: {
   } else {
     console.log(chalk.yellow('Store this API key securely. It is shown once.'));
     console.log(chalk.dim(`Run ${chalk.cyan('dm login --key <api-key>')} to store it locally.`));
+  }
+  if (data.email_confirmation_required) {
+    console.log(
+      chalk.yellow(
+        `This key is off until you open the link we emailed to ${options.email} and confirm it.`
+      )
+    );
   }
   console.log(
     chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
