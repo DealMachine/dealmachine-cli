@@ -18,7 +18,7 @@ for (const file of artifact.files) {
   const content = readFileSync(resolve(cli, file.path), 'utf8');
   assert.doesNotMatch(
     content,
-    /registerDialerCommands|DM_ENABLE_DIALER|\/dialer(?:\/|['"`])|registerV2Commands|registerBetaCommands|registerOpportunitiesCommands|include_companies|company_limit|V2 Query Workflows|dm query schema|\/query\/schema|\/opportunities(?:\/|['"`])|\/suppression-list|exclude[-_](?:exported|prospect|listed|suppressed)[-_]contacts|include[-_]properties[-_]without[-_]contacts/,
+    /registerDialerCommands|DM_ENABLE_DIALER|\/dialer(?:\/|['"`])|registerV2Commands|registerBetaCommands|registerOpportunitiesCommands|include_companies|company_limit|V2 Query Workflows|\/opportunities(?:\/|['"`])|\/suppression-list|exclude[-_](?:exported|prospect|listed|suppressed)[-_]contacts|include[-_]properties[-_]without[-_]contacts/,
     `Private content in npm package: ${file.path}`
   );
 }
@@ -32,10 +32,10 @@ for (const args of [
   ['agents', 'playbook'],
 ]) {
   const output = run(process.execPath, [resolve(cli, 'dist/index.js'), ...args]);
-  assert.doesNotMatch(output, /V2 Query|include-companies|dm query|rental-comps|Query related V2|exclude-\w+-contacts|include-properties-without-contacts/);
+  assert.doesNotMatch(output, /V2 Query|include-companies|rental-comps|Query related V2|exclude-\w+-contacts|include-properties-without-contacts/);
   if (args[1] === 'export') assert.doesNotMatch(output, /--estimate-cost/);
 }
-const blockedCommands = ['query', 'companies', 'opportunities', 'opp', 'suppression', 'dialer'];
+const blockedCommands = ['rental-comps', 'opportunities', 'opp', 'suppression', 'dialer'];
 for (const [command, dialerFlag] of [...blockedCommands.map(command => [command, 'true']), ['dialer', '1']]) {
   const result = spawnSync(process.execPath, [resolve(cli, 'dist/index.js'), command], {
     cwd: cli,

@@ -49,6 +49,8 @@ import {
 } from './commands/enrich.js';
 import { filters } from './commands/filters.js';
 import { recipes } from './commands/recipes.js';
+import { registerQueryCommands } from './commands/query.js';
+import { registerCompanyCommands } from './commands/companies.js';
 import { fields } from './commands/fields.js';
 import { activitySearch, activityGet } from './commands/activity.js';
 import { addressesValidate } from './commands/addresses.js';
@@ -1905,6 +1907,13 @@ Examples:
   .action(async (options) => {
     await fields(options);
   });
+
+// ============================================================================
+// Custom Query and companies
+// ============================================================================
+
+registerQueryCommands(program);
+registerCompanyCommands(program);
 
 // ============================================================================
 // Activity commands
