@@ -55,7 +55,7 @@ import { addressesValidate } from './commands/addresses.js';
 import { licenseAdd, licenseList, licenseRemove } from './commands/dev.js';
 import { comps } from './commands/comps.js';
 import { mapPicture } from './commands/map.js';
-import { mapAt, mapLayer, mapLayers, mapShapes } from './commands/mapLayers.js';
+import { mapAt, mapExport, mapLayer, mapLayers, mapShapes } from './commands/mapLayers.js';
 import {
   addressesAutocomplete,
   locationsSearch,
@@ -1186,6 +1186,31 @@ Examples:
   )
   .action(async (layerId, options) => {
     await mapShapes(layerId, options);
+  });
+
+mapCmd
+  .command('export <layer_id>')
+  .description('Save a map layer for a map of your own, as GeoJSON with its colors or as a see-through image')
+  .option('--bounds <west,south,east,north>', 'The area your map shows')
+  .option('--image', 'A see-through PNG of exactly that area instead of GeoJSON; every layer has one')
+  .option('--width <pixels>', 'How wide your map shows the area, which decides the detail (default: 1024, up to 2560)')
+  .option('--sharp', 'With --image: twice the pixels, for a sharp screen')
+  .option('--from <date>', 'For a layer with dates: from this day on, as YYYY-MM-DD')
+  .option('--to <date>', 'For a layer with dates: up to and including this day')
+  .option('--regions <kind>', "For DealMachine's own layers: county, zip or school (default: county)")
+  .option('--state <state>', "For DealMachine's own layers: a state; ZIP codes and school districts need one")
+  .option('-o, --out <path>', 'Where to save it (default: named after the layer)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm map export hospitals --bounds -82.6,27.8,-82.3,28.1
+  dm map export dealmachine-home-value --bounds -87.6,24.4,-80,31 --state FL -o florida.geojson
+  dm map export terrain --bounds -106.6,39,-105,40 --image --sharp`
+  )
+  .action(async (layerId, options) => {
+    await mapExport(layerId, options);
   });
 
 mapCmd
