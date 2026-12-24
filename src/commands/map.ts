@@ -1,7 +1,8 @@
 /**
  * Map picture command: draw properties, a list, a search, pins, a circle or colored regions on a
  * map and save it as a PNG, an interactive HTML page or both, so someone chatting with an agent
- * can see the map without opening the app. Colored regions come back with their numbers too.
+ * can see the map without opening the app. Colored regions come back with their numbers too. The
+ * data can stand up in 3D, and a file of the person's own numbers can be mapped.
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,11 +11,13 @@ import chalk from 'chalk';
 import open from 'open';
 
 import { apiRequest } from '../lib/client.js';
+import { MAP_VALUE_FORMATS, MAP_VALUE_REGIONS, MapValuesProblem, readMapValues } from '../lib/mapValues.js';
 import { createSpinner, parseRequestBody, printJson } from '../lib/output.js';
 import { requireSavedSearchUsed } from '../lib/searchProtocol.js';
 
 export const MAP_COLOR_BY = ['party', 'lean', 'absentee', 'vacant', 'high_equity', 'home_value'] as const;
 export const MAP_REGIONS = ['county', 'zip', 'school'] as const;
+export const MAP_STYLES = ['streets', 'satellite', 'land', 'blank'] as const;
 
 /** How many of the highest and lowest regions the readable output lists; --json has all ten. */
 const LISTED_ENDS = 5;
@@ -27,6 +30,13 @@ interface RegionValue {
   id: string;
   name: string;
   value: number | string;
+  text: string;
+}
+
+interface PlaceValue {
+  label: string | null;
+  latitude: number;
+  longitude: number;
   text: string;
 }
 
@@ -49,7 +59,12 @@ interface MapPictureResponse {
       highest?: RegionValue[];
       lowest?: RegionValue[];
       categories?: Array<{ label: string; regions: number }>;
+      matched?: number;
+      unmatched?: { count: number; examples: string[] };
     } | null;
+    places?: { measure: string; drawn: number; highest: PlaceValue[]; lowest: PlaceValue[] } | null;
+    columns?: { drawn: number; highest: Array<{ latitude: number; longitude: number; properties: number }> } | null;
+    map_style?: string;
     layers?: Array<{ id: string; name: string; publisher: string; shapes: number | null; has_more: boolean; problem: string | null }>;
     streets: boolean;
   };
@@ -66,6 +81,12 @@ export interface MapPictureOptions {
   regions?: string;
   state?: string;
   layer?: string[];
+  values?: string;
+  label?: string;
+  format?: string;
+  '3d'?: boolean;
+  tilt?: string;
+  turn?: string;
   pin?: string[];
   circle?: string;
   center?: string;
@@ -103,6 +124,12 @@ export function parsePin(value: string): { latitude: number; longitude: number; 
   const [latitude, longitude] = numbers(value, 2, '--pin', '<lat>,<lng>[,label]');
   const label = value.split(',').slice(2).join(',').trim();
   return { latitude, longitude, ...(label ? { label } : {}) };
+}
+
+function within(value: string, flag: string, low: number, high: number): number {
+  const n = Number(value);
+  if (!value.trim() || !Number.isFinite(n) || n < low || n > high) fail(`${flag} takes a number from ${low} to ${high}.`);
+  return n;
 }
 
 function whole(value: string | undefined, flag: string): number | undefined {
@@ -152,6 +179,27 @@ function searchFrom(options: MapPictureOptions): Record<string, unknown> | undef
   return search as Record<string, unknown>;
 }
 
+/** A file of the person's own numbers, as places or regions. */
+function valuesFrom(options: MapPictureOptions): Record<string, unknown> {
+  if (options.colorBy) fail('A map colors its regions one way. Use --values or --color-by, not both.');
+  if (options.regions && !(MAP_VALUE_REGIONS as readonly string[]).includes(options.regions)) {
+    fail(`--regions takes one of ${MAP_VALUE_REGIONS.join(', ')}.`);
+  }
+  if (options.format && !(MAP_VALUE_FORMATS as readonly string[]).includes(options.format)) {
+    fail(`--format takes one of ${MAP_VALUE_FORMATS.join(', ')}.`);
+  }
+  try {
+    const { body, skipped } = readMapValues(options.values as string, options);
+    if (skipped > 0) {
+      console.error(chalk.yellow(`${skipped.toLocaleString()} ${skipped === 1 ? 'row has' : 'rows have'} no value or no place and ${skipped === 1 ? 'is' : 'are'} left out.`));
+    }
+    return body;
+  } catch (error) {
+    if (error instanceof MapValuesProblem) fail(error.message, 'See the kinds of file it reads with: dm map picture --help');
+    throw error;
+  }
+}
+
 /** Builds the request from flags; `--body` or `-f` sends a request as written instead. */
 export function mapPictureRequest(propertyIds: string[], options: MapPictureOptions): Record<string, unknown> {
   const body: Record<string, unknown> = {};
@@ -160,8 +208,12 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
   const search = searchFrom(options);
   if (search) body.search = search;
 
-  if (options.colorBy || options.regions || options.state) {
-    if (!options.colorBy) fail(`--regions and --state need --color-by (${MAP_COLOR_BY.join(', ')}).`);
+  if (options.values !== undefined) {
+    Object.assign(body, valuesFrom(options));
+  } else if (options.label || options.format) {
+    fail('--label and --format describe the numbers in a --values file.');
+  } else if (options.colorBy || options.regions || options.state) {
+    if (!options.colorBy) fail(`--regions and --state need --color-by (${MAP_COLOR_BY.join(', ')}) or --values.`);
     if (!(MAP_COLOR_BY as readonly string[]).includes(options.colorBy)) {
       fail(`--color-by takes one of ${MAP_COLOR_BY.join(', ')}.`);
     }
@@ -200,13 +252,19 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
   if (height !== undefined) body.height = height;
   if (scale !== undefined) body.scale = scale;
   if (options.style) {
-    if (options.style !== 'streets' && options.style !== 'satellite') fail('--style takes streets or satellite.');
+    if (!(MAP_STYLES as readonly string[]).includes(options.style)) fail(`--style takes one of ${MAP_STYLES.join(', ')}.`);
     body.map_style = options.style;
   }
 
-  if (Object.keys(body).every((key) => ['title', 'width', 'height', 'scale', 'map_style'].includes(key))) {
+  // Asking for a tilt or a turn is asking for 3D.
+  if (options['3d'] || options.tilt !== undefined || options.turn !== undefined) body.three_d = true;
+  if (options.tilt !== undefined) body.tilt = within(options.tilt, '--tilt', 0, 75);
+  if (options.turn !== undefined) body.turn = within(options.turn, '--turn', -180, 180);
+
+  const looks = ['title', 'width', 'height', 'scale', 'map_style', 'three_d', 'tilt', 'turn'];
+  if (Object.keys(body).every((key) => looks.includes(key))) {
     fail(
-      'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --layer, --pin, --circle, --center with --zoom, or --bounds.',
+      'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --values, --layer, --pin, --circle, --center with --zoom, or --bounds.',
       'Example: dm map picture --list <listId> --out tampa.png'
     );
   }
@@ -258,7 +316,9 @@ function regionLines(regions: NonNullable<MapPictureResponse['data']['regions']>
     shown.forEach((row, i) => lines.push(`  ${i + 1}. ${row.name.padEnd(pad)}  ${row.text}`));
   };
   list('Highest', regions.highest);
-  list('Lowest', regions.lowest);
+  // With few regions the ends meet; one already listed as high is not listed again as low.
+  const high = new Set((regions.highest ?? []).slice(0, LISTED_ENDS).map((row) => row.id));
+  list('Lowest', regions.lowest?.filter((row) => !high.has(row.id)));
 
   if (regions.categories && regions.categories.length > 0) {
     // "88 counties in Ohio" gives the word for the regions: counties, ZIP codes, school districts.
@@ -270,12 +330,36 @@ function regionLines(regions: NonNullable<MapPictureResponse['data']['regions']>
       lines.push(`  ${category.label.padEnd(pad)}  ${category.regions.toLocaleString().padStart(width)} ${many}`);
     }
   }
+  if (regions.unmatched && regions.unmatched.count > 0) {
+    const { count, examples } = regions.unmatched;
+    lines.push(chalk.yellow(`${count.toLocaleString()} ${count === 1 ? 'row names' : 'rows name'} no region that could be found: ${examples.join('; ')}`));
+  }
+  return lines;
+}
+
+function placeLines(places: NonNullable<MapPictureResponse['data']['places']>): string[] {
+  const lines = [`${places.drawn.toLocaleString()} ${places.drawn === 1 ? 'place' : 'places'} by ${places.measure}`];
+  const named = (row: PlaceValue) => row.label ?? `${row.latitude}, ${row.longitude}`;
+  const at = (row: PlaceValue) => `${row.latitude},${row.longitude},${row.label},${row.text}`;
+  const high = new Set(places.highest.slice(0, LISTED_ENDS).map(at));
+  const ends: Array<[string, PlaceValue[]]> = [
+    ['Highest', places.highest],
+    ['Lowest', places.lowest.filter((row) => !high.has(at(row)))],
+  ];
+  for (const [label, rows] of ends) {
+    const shown = rows.slice(0, LISTED_ENDS);
+    if (shown.length === 0) continue;
+    lines.push(chalk.cyan(label));
+    const pad = Math.max(...shown.map((row) => named(row).length));
+    shown.forEach((row, i) => lines.push(`  ${i + 1}. ${named(row).padEnd(pad)}  ${row.text}`));
+  }
   return lines;
 }
 
 function describe(data: MapPictureResponse['data']): string[] {
   const lines: string[] = [];
   if (data.regions) lines.push(...regionLines(data.regions));
+  if (data.places) lines.push(...placeLines(data.places));
   const { matched } = data.properties;
   if (matched != null && matched > data.properties.requested) {
     lines.push(
@@ -287,6 +371,10 @@ function describe(data: MapPictureResponse['data']): string[] {
       line += `, ${data.properties.without_location.toLocaleString()} have no location on file`;
     }
     lines.push(line);
+  }
+  if (data.columns && data.columns.highest.length > 0) {
+    const { latitude, longitude, properties } = data.columns.highest[0];
+    lines.push(`Tallest column: ${properties.toLocaleString()} ${properties === 1 ? 'property' : 'properties'} around ${latitude}, ${longitude}`);
   }
   for (const layer of data.layers ?? []) {
     const drawn = layer.shapes === null ? 'drawn' : `${layer.shapes.toLocaleString()} drawn${layer.has_more ? ', and there are more' : ''}`;
