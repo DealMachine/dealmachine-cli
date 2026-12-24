@@ -297,6 +297,7 @@ to `dm enrich name --city <place-id>`.
 4. To map a search, pass it with `--search '<json>'` (the JSON `dm properties count --body` takes) or `--saved-search <id>`. No property IDs needed.
 5. Coloring by `party` or `lean` needs premium filters; a 403 `premium_filters_required` means offer the other measures or an upgrade.
 6. For what is around a place (flood zones, wetlands, schools, hospitals, power lines, transit and more), find the layer's id with `dm map layers <words> --json`, then draw it with `dm map picture --layer <id>`, read it with `dm map at <lat>,<lng> --layers <ids> --json`, or list its shapes with `dm map shapes <id> --near <lat>,<lng> --miles 3 --json`. To count or search properties by one shape, send `data.locations` from `dm map shapes <id> --shape <shape_id> --within <miles> --json` as `locations`. Name the publisher when you give a layer's facts. Never use a layer marked `sensitive` to choose or leave out people for housing or credit.
+7. When they are building a map of their own (a website, an app), save a layer for it with `dm map export <id> --bounds <west>,<south>,<east>,<north> --json` (GeoJSON with colors, or `--image` for a see-through picture). For a map people pan, have their server call `GET /v1/map/layers/<id>/geojson` or `/image` for each view, and never put the API key in the page. Show `credit` beside the map.
    **Examples:**
 
 - "Map my absentee list" → `dm map picture --list <listId> --json`
@@ -576,6 +577,7 @@ Always run the free count first and confirm before large exports.
 | "map my saved search"                         | `dm map picture --saved-search <id> --json`                              |
 | "what map layers do you have for flooding"    | `dm map layers flooding --json`                                          |
 | "what schools are near here"                  | `dm map shapes public-schools --near <lat>,<lng> --miles 3 --json`       |
+| "put flood zones on my website's map"         | `dm map export flood-zones --bounds <w>,<s>,<e>,<n> --json`              |
 | "an interactive map I can zoom"               | add `--html` (or `--html --png` for both)                                |
 | "which counties have the most vacant homes"   | `dm map picture --color-by vacant --json`, then read `regions.highest`   |
 

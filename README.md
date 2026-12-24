@@ -975,6 +975,33 @@ dm map shapes hospitals --shape <id> --within 1 --json
 | `--within <miles>`                  | With `--shape`: ground to add around it, up to 5 miles              |
 | `--json`                            | Output as JSON                                                      |
 
+#### `dm map export <layer_id>`
+
+Save a layer for a map of your own: Mapbox, MapLibre, Google Maps or Leaflet. It is GeoJSON, each
+shape with the colors to draw it in, or with `--image` a see-through PNG of exactly that area. Every
+layer has an image; `dm map layer <layer_id>` says whether it has GeoJSON.
+
+```bash
+dm map export hospitals --bounds -82.6,27.8,-82.3,28.1
+dm map export dealmachine-home-value --bounds -87.6,24.4,-80,31 --state FL -o florida.geojson
+dm map export terrain --bounds -106.6,39,-105,40 --image --sharp
+```
+
+| Option                              | Description                                                         |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `--bounds <west,south,east,north>`  | The area your map shows                                             |
+| `--image`                           | A see-through PNG instead of GeoJSON                                |
+| `--width <pixels>`                  | How wide your map shows the area (default: 1024, up to 2560)        |
+| `--sharp`                           | With `--image`: twice the pixels                                    |
+| `--from <date>`, `--to <date>`      | For a layer with dates, as `YYYY-MM-DD`                             |
+| `--regions <kind>`                  | For DealMachine's own layers: `county`, `zip` or `school`           |
+| `--state <state>`                   | For DealMachine's own layers; ZIP codes and school districts need it |
+| `-o, --out <path>`                  | Where to save it (default: named after the layer)                   |
+| `--json`                            | Output as JSON                                                      |
+
+A website asks the API itself as its map moves, with `GET /v1/map/layers/{layer_id}/geojson` or
+`/image`, from its own server so the API key is never in a web page.
+
 #### `dm map at <lat,lng>`
 
 Read what up to 10 layers say at a place: the areas it is inside, the value there, or the points and
