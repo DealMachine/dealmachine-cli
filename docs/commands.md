@@ -29,6 +29,8 @@ This package has **zero** `@dealmachine/*` dependencies -- it is a self-containe
   - [Driving](#driving-commands) -- `list`, `get`
   - [Mail campaigns](#mail-campaign-commands) -- `list`, `create`, `get`, `add-properties`, `estimate-add`, `pause`, `resume`, `end`
   - [Tasks](#tasks-commands) -- `list`, `get`, `create`, `update`, `delete`
+  - [Query](#query-commands) -- `reference`, `validate`, `sql`, `schema`, `run`
+  - [Companies](#companies-commands) -- `search`, `enrich`, `get`, `contacts`, `export`, `filters`, `fields`, `saved-searches`
   - [Filters](#filters-commands) -- list available search filters
   - [Recipes](#recipes-commands) -- ready-made searches with their exact filters
   - [Fields](#fields-commands) -- list available data fields
@@ -1306,6 +1308,54 @@ dm tasks delete task_abc123
 | `--per-page <n>` | Results per page |
 
 Tasks on deals need Deals. Without it, `dm tasks list` leaves deal tasks out, and `dm tasks list --deal <id>` prints `Error: Not found` and exits with code 1, the same answer as for a deal that does not exist.
+
+### Query Commands
+
+Ask questions of property, people and company data in one line of text. For paid workspaces on DealMachine's newer property data; `dm account --json` shows `features.custom_query`. Counts and grouped counts are free. A query that returns records, or adds up a value, is quoted until you pass `--yes`.
+
+```bash
+dm query reference --dataset properties --search equity
+dm query reference --field property_type --value-search duplex
+dm query validate "SELECT COUNT(*) AS homes FROM properties WITHIN ZIP 78702 WHERE is_vacant_home = true"
+dm query sql "SELECT COUNT(*) AS homes FROM properties WITHIN ZIP 78702 WHERE is_vacant_home = true" --json
+dm query sql -f query.sql --estimate-cost
+dm query sql -f query.sql --yes --json
+```
+
+| Command | What it does |
+| --- | --- |
+| `dm query reference` | The language, its rules, examples, fields and field values. Free |
+| `dm query validate [text]` | Check a query without running it. Free |
+| `dm query sql [text]` | Run a query written as text |
+| `dm query schema` | Fields and relationships for a structured query. Free |
+| `dm query run` | Run a structured query from `--body` or `-f` |
+
+---
+
+### Companies Commands
+
+Search and look up companies and the people behind them. For paid workspaces on DealMachine's newer property data; `dm account --json` shows `features.companies`. A company is 1 people data credit and each contact is 1 more. Commands that spend credits are quoted until you pass `--yes`.
+
+```bash
+dm companies filters --search revenue
+dm companies search --local-category hair_salon --city Austin --state TX --count-only
+dm companies search --local-category hair_salon --city Austin --state TX --yes --json
+dm companies enrich --domain example.com --yes
+dm companies get co_123 --yes
+dm companies contacts co_123 --yes
+```
+
+| Command | What it does |
+| --- | --- |
+| `dm companies filters`, `dm companies fields` | What a search can use and return. Free |
+| `dm companies search` | Find companies. `--count-only` is free |
+| `dm companies enrich` | Find one company by domain, website, social profile, phone, or name and place |
+| `dm companies get <id>` | One company |
+| `dm companies contacts <id>` | The people who own, run or work at it |
+| `dm companies export` | Export contacts from a saved company search (`--saved-search`) or company lists (`--lists`) |
+| `dm companies saved-searches` | Saved company searches. Free |
+
+---
 
 ### Filters Commands
 

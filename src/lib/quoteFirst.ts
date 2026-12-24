@@ -60,3 +60,23 @@ export async function sendWithCreditSafety(
     );
   }
 }
+
+/**
+ * Read company records that spend credits. The first call always asks for the quote; only --yes
+ * reads the records.
+ */
+export async function readWithQuoteFirst(
+  path: string,
+  query: Record<string, string | undefined>,
+  options: CreditSafetyOptions
+) {
+  const quoteOnly = options.estimateCost === true || !options.yes;
+  printJson(
+    await apiRequest(path, { query: { ...query, estimate_cost: quoteOnly ? 'true' : undefined } })
+  );
+  if (quoteOnly && !options.estimateCost) {
+    console.error(
+      'No credits spent. Review credits.estimated. Rerun with --yes when the credit spend is authorized.'
+    );
+  }
+}

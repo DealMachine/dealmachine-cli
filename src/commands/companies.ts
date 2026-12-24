@@ -5,7 +5,7 @@ import type { Command } from 'commander';
 import { apiRequest } from '../lib/client.js';
 import type { CreditSafetyOptions } from '../lib/creditSafety.js';
 import { parseRequestBody, printJson } from '../lib/output.js';
-import { sendWithCreditSafety, stopWith } from '../lib/quoteFirst.js';
+import { readWithQuoteFirst, sendWithCreditSafety, stopWith } from '../lib/quoteFirst.js';
 
 type BodyOptions = CreditSafetyOptions & { body?: string; file?: string };
 
@@ -279,27 +279,27 @@ Examples:
     .option('--limit <n>', 'Contacts per page (default 25, max 50)')
     .option('--offset <n>', 'Page offset')
     .option('--estimate-cost', 'Quote contacts and credits without delivering records')
+    .option('--yes', 'Read the authorized contacts, 1 people credit each')
     .option('--json', 'Output as JSON')
     .action(async (id: string, options) => {
       if (!/^co_[1-9]\d*$/.test(id)) stopWith('Expected a company ID such as co_123.');
-      printJson(
-        await apiRequest(`/companies/${id}/contacts`, {
-          query: {
-            group: options.group,
-            title: options.title,
-            query: options.query,
-            department: options.department,
-            seniority: options.seniority,
-            job_function: options.jobFunction,
-            has_phone: options.hasPhone ? 'true' : undefined,
-            has_email: options.hasEmail ? 'true' : undefined,
-            has_work_email: options.hasWorkEmail ? 'true' : undefined,
-            sort: options.sort,
-            limit: options.limit,
-            offset: options.offset,
-            estimate_cost: options.estimateCost ? 'true' : undefined,
-          },
-        })
+      await readWithQuoteFirst(
+        `/companies/${id}/contacts`,
+        {
+          group: options.group,
+          title: options.title,
+          query: options.query,
+          department: options.department,
+          seniority: options.seniority,
+          job_function: options.jobFunction,
+          has_phone: options.hasPhone ? 'true' : undefined,
+          has_email: options.hasEmail ? 'true' : undefined,
+          has_work_email: options.hasWorkEmail ? 'true' : undefined,
+          sort: options.sort,
+          limit: options.limit,
+          offset: options.offset,
+        },
+        options
       );
     });
   companies
@@ -361,31 +361,31 @@ Examples:
     .option('--people-has-email', 'Only people with an email')
     .option('--people-has-work-email', 'Only people with a work email')
     .option('--estimate-cost', 'Quote the company and related page without delivering records')
+    .option('--yes', 'Read the authorized company and any related records')
     .option('--json', 'Output as JSON')
     .action(async (id: string, options) => {
       if (!/^co_[1-9]\d*$/.test(id)) stopWith('Expected a company ID such as co_123.');
-      printJson(
-        await apiRequest(`/companies/${id}`, {
-          query: {
-            include_locations: options.locations === false ? 'false' : undefined,
-            location_limit: options.locationLimit,
-            location_offset: options.locationOffset,
-            include_people: options.includePeople ? 'true' : undefined,
-            include_properties: options.includeProperties ? 'true' : undefined,
-            people_limit: options.peopleLimit,
-            property_limit: options.propertyLimit,
-            people_offset: options.peopleOffset,
-            property_offset: options.propertyOffset,
-            people_group: options.peopleGroup,
-            people_title: options.peopleTitle,
-            people_department: options.peopleDepartment,
-            people_seniority: options.peopleSeniority,
-            people_has_phone: options.peopleHasPhone ? 'true' : undefined,
-            people_has_email: options.peopleHasEmail ? 'true' : undefined,
-            people_has_work_email: options.peopleHasWorkEmail ? 'true' : undefined,
-            estimate_cost: options.estimateCost ? 'true' : undefined,
-          },
-        })
+      await readWithQuoteFirst(
+        `/companies/${id}`,
+        {
+          include_locations: options.locations === false ? 'false' : undefined,
+          location_limit: options.locationLimit,
+          location_offset: options.locationOffset,
+          include_people: options.includePeople ? 'true' : undefined,
+          include_properties: options.includeProperties ? 'true' : undefined,
+          people_limit: options.peopleLimit,
+          property_limit: options.propertyLimit,
+          people_offset: options.peopleOffset,
+          property_offset: options.propertyOffset,
+          people_group: options.peopleGroup,
+          people_title: options.peopleTitle,
+          people_department: options.peopleDepartment,
+          people_seniority: options.peopleSeniority,
+          people_has_phone: options.peopleHasPhone ? 'true' : undefined,
+          people_has_email: options.peopleHasEmail ? 'true' : undefined,
+          people_has_work_email: options.peopleHasWorkEmail ? 'true' : undefined,
+        },
+        options
       );
     });
 }

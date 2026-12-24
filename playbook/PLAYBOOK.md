@@ -98,9 +98,13 @@ Before buying, show the exact plan, recurring price, currency, billing interval,
 - "save to a list...", "create a list...", "add to my list...", "show my lists...", "remove from list..."
 - Any mention of: DealMachine, dm CLI, property search, owner lookup, real estate data, property enrichment, comps, comparable sales
 
-### Custom Query via MCP (when enabled on the connected account)
+### Custom Query and company data
 
-When connected to DealMachine's hosted MCP server (`https://mcp.dealmachine.com`) and the account exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use Custom Query for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls. Load the full Custom Query skill with the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook before writing queries.
+Both work for paid workspaces on DealMachine's newer property data. `dm account --json` (`features.custom_query`, `features.companies`) says whether this one has them. A `v2_required` or `custom_query_required` refusal means it does not: say so and answer with ordinary search instead.
+
+- **Custom Query** answers how many, which are the most, breakdowns, "this or that" counts, questions that join properties, people and companies, and tables with chosen columns. Use `dealmachine_query_reference`, `dealmachine_query_sql_validate` and `dealmachine_query_sql` (MCP) or `dm query reference|validate|sql` (CLI). Read the Custom Query skill before the first query: the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook. Counts and grouped counts are free; records are quoted first.
+- **Companies** finds businesses, one company, and the people who own or run it. Use `dealmachine_company_search`, `_enrich`, `_get`, `_contacts` and `_export` (MCP) or `dm companies search|enrich|get|contacts|export` (CLI). Look filters up first (`dealmachine_company_filters`, `dm companies filters`), count for free with `count_only` (`--count-only`), quote with `estimate_cost` (`--estimate-cost`), and spend only after the user agrees. A company is 1 people credit and each contact is 1 more, so ask for contacts only for the companies the user picked.
+- **"This or that" in an ordinary search**: send `filter_groups` with `operator: "or"` in the request body.
 
 ---
 

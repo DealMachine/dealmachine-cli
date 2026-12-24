@@ -102,6 +102,12 @@ Ask one focused question only when a missing detail would materially change the 
 - Use the email, phone, or name enrichment tool for a person.
 - Narrow name searches with a location.
 
+### Companies (when enabled on your account)
+
+- Use `dealmachine_company_search` or `dm companies search` to find businesses, `dealmachine_company_enrich` or `dm companies enrich` for one you can name, and `dealmachine_company_contacts` or `dm companies contacts` for the people who own or run it.
+- Look filters up with `dealmachine_company_filters` or `dm companies filters`, and count for free with `count_only` or `--count-only` first.
+- A company is 1 people credit and each contact is 1 more. Quote before you spend, and read contacts only for the companies the user picked.
+
 ### Custom Query (when enabled on your account)
 
 - When your connected MCP server exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use them for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls.
