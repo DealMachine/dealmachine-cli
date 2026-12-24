@@ -10,7 +10,10 @@ import {
   printJson,
   printHeader,
   printTable,
+  countWords,
   printPagination,
+  resultsFewerThan,
+  type FewerThan,
   printTotals,
   printCredits,
   printWarning,
@@ -40,7 +43,7 @@ import {
 // ============================================================================
 
 interface SearchResponse {
-  totals: { people: number; properties: number };
+  totals: { people: number; properties: number } & FewerThan;
   credits: { used: number; properties: number; people: number; deduplicated: number };
   data: Record<string, unknown>[];
   pagination: {
@@ -55,7 +58,7 @@ interface SearchResponse {
 }
 
 interface SearchEstimateResponse {
-  totals: { people: number; properties: number };
+  totals: { people: number; properties: number } & FewerThan;
   pagination: SearchResponse['pagination'];
   estimated_credits: {
     this_page: number;
@@ -71,7 +74,7 @@ interface SearchEstimateResponse {
 
 type SearchApiResponse = SearchResponse | SearchEstimateResponse;
 
-interface CountResponse {
+interface CountResponse extends FewerThan {
   total_people: number;
   total_properties: number;
   total_results: number;
@@ -156,7 +159,7 @@ export async function peopleSearch(
   }
 
   printHeader('People Search Results');
-  printTotals({ people: data.totals.people, properties: data.totals.properties });
+  printTotals({ ...data.totals });
   if (data.warning) printWarning(data.warning);
   console.log();
 
@@ -170,7 +173,7 @@ export async function peopleSearch(
     printTable(rows, ['id', 'name', 'phones', 'emails']);
   }
 
-  printPagination(data.pagination);
+  printPagination(data.pagination, resultsFewerThan(data.totals));
   printCredits(data.credits);
   console.log();
 }
@@ -181,8 +184,8 @@ function isSearchEstimateResponse(data: SearchApiResponse): data is SearchEstima
 
 function printSearchEstimate(data: SearchEstimateResponse): void {
   printHeader('People Search Estimate');
-  printTotals(data.totals);
-  printPagination(data.pagination);
+  printTotals({ ...data.totals });
+  printPagination(data.pagination, resultsFewerThan(data.totals));
   console.log();
   console.log(
     chalk.dim(
@@ -223,9 +226,9 @@ export async function peopleCount(
   }
 
   printHeader('People Count');
-  console.log(`  ${chalk.cyan('People:')}      ${data.total_people.toLocaleString()}`);
-  console.log(`  ${chalk.cyan('Properties:')}  ${data.total_properties.toLocaleString()}`);
-  console.log(`  ${chalk.cyan('Total:')}       ${data.total_results.toLocaleString()}`);
+  console.log(`  ${chalk.cyan('People:')}      ${countWords(data.total_people, data.people_fewer_than)}`);
+  console.log(`  ${chalk.cyan('Properties:')}  ${countWords(data.total_properties, data.properties_fewer_than)}`);
+  console.log(`  ${chalk.cyan('Total:')}       ${countWords(data.total_results, resultsFewerThan(data))}`);
   console.log();
 }
 

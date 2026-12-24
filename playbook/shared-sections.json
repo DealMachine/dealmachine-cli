@@ -2,7 +2,7 @@
   "about": "Sections of playbook/PLAYBOOK.md that other playbooks carry as exact copies (APP-28438): the MCP's assets/playbook.md, and the app's packages/playbooks/playbook/SKILL.md and packages/cli-private/playbook.md. Each copy's own check compares it with this sha256. To change a section, change it here first, set the new sha256 in the same change, then copy the section into each of those playbooks with the same hash.",
   "sections": {
     "search-protocol": {
-      "sha256": "a5eb0322ca37962592bdefc5f402959c6f799fa92f3ad8848d84c47f125ff8d8"
+      "sha256": "68f318a2b9917331ad79632b670a6c922040a07544341b4f7e7c016c915edbef"
     }
   }
 }

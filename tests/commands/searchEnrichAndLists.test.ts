@@ -7,7 +7,8 @@ const { mockApiRequest, mockParseRequestBody, mockPrintWarning } = vi.hoisted(()
 }));
 
 vi.mock('../../src/lib/client.js', () => ({ apiRequest: mockApiRequest, formatDate: () => 'Sep 24, 2026' }));
-vi.mock('../../src/lib/output.js', () => ({
+vi.mock('../../src/lib/output.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/output.js')>()),
   isQuiet: vi.fn(() => false),
   parseRequestBody: mockParseRequestBody,
   printJson: vi.fn(), printHeader: vi.fn(), printKeyValue: vi.fn(), printTable: vi.fn(),
@@ -656,6 +657,21 @@ describe('recipes and one count for many places (APP-28438)', () => {
         { place: 'zip_code 63101', properties: '400', people: '0', total: '400' },
         { place: 'zip_code 63102', properties: '500', people: '0', total: '500' },
       ],
+      ['place', 'properties', 'people', 'total']
+    );
+
+    // The API gives 9 for any few people and says so: the row reads "fewer than 10" (APP-29686).
+    mockParseRequestBody.mockResolvedValueOnce({ locations: zips.slice(0, 1) });
+    const few = { total_properties: 4, total_people: 9, total_results: 4, people_fewer_than: 10 };
+    mockApiRequest.mockResolvedValueOnce({
+      ...few,
+      locations: [{ index: 0, location: zips[0], ...few }],
+    });
+    const finishFew = captureLog();
+    await propertiesCount({ file: 'zips.json', eachLocation: true });
+    expect(finishFew()).toMatch(/People:\S*\s+fewer than 10/);
+    expect(printTable).toHaveBeenLastCalledWith(
+      [{ place: 'zip_code 63101', properties: '4', people: 'fewer than 10', total: '4' }],
       ['place', 'properties', 'people', 'total']
     );
 
