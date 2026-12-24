@@ -139,7 +139,7 @@ credit, once in a billing cycle. Needs the current data engine: "dm account --js
 features.companies.
 
 Examples:
-  dm companies search --local-category roofing_contractor --state TX --city Austin --count-only
+  dm companies search --local-category roofing --state TX --city Austin --count-only
   dm companies search --query "acme homes" --state TX --estimate-cost --json
   dm companies enrich --domain example.com --estimate-cost --json
   dm companies contacts co_123 --group decision_makers --has-phone --estimate-cost --json`
