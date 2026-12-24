@@ -87,7 +87,7 @@ Examples:
     );
   query
     .command('run')
-    .description('Run a bounded JSON query. Needs a plan with custom agent access. Scripted calls default to cost estimates.')
+    .description('Run a bounded JSON query. Needs a plan with custom agent access. Records are quoted until --yes.')
     .option('--body <json>', 'Structured query JSON')
     .option('-f, --file <path>', 'Read query JSON from a file or - for stdin')
     .option('--estimate-cost', 'Estimate credits without returning records')

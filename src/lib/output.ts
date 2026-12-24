@@ -47,7 +47,8 @@ export async function parseRequestBody(options: {
   // From -f / --file flag
   if (options.file) {
     try {
-      const content = fs.readFileSync(options.file, 'utf-8');
+      // "-" is standard input, as the help of every --file flag says.
+      const content = fs.readFileSync(options.file === '-' ? 0 : options.file, 'utf-8');
       return JSON.parse(content);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';

@@ -187,7 +187,7 @@ Examples:
   companies
     .command('search')
     .description(
-      'Search companies (brands) or physical storefronts by local category, location, digital/contact presence, scale, or investor activity. Scripted calls default to estimates unless --count-only.'
+      'Search companies (brands) or physical storefronts by local category, location, digital/contact presence, scale, or investor activity. Quoted until --yes unless --count-only.'
     )
     .option('--query <text>', 'Name, brand, or keyword query')
     .option('--local-category <slugs>', 'Comma-separated local business categories (e.g. hair_salon,coffee_shop)')
@@ -319,7 +319,7 @@ Examples:
   companies
     .command('export')
     .description(
-      'Export people from a saved company search or company lists, with the app\'s choices. Scripted calls are quoted until --yes.'
+      'Export people from a saved company search or company lists, with the app\'s choices. Quoted until --yes.'
     )
     .option('--saved-search <id>', 'Saved company search id (see `dm companies saved-searches`)')
     .option('--lists <ids>', 'Comma-separated company list ids (up to 20), instead of --saved-search')

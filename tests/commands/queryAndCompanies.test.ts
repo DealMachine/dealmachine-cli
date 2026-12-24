@@ -51,6 +51,41 @@ describe('Custom Query and company Commands', () => {
     ]);
   });
 
+  it('quotes a company request typed at a terminal too, until --yes', async () => {
+    const terminal = [process.stdin, process.stdout].map(
+      (stream) => [stream, Object.getOwnPropertyDescriptor(stream, 'isTTY')] as const
+    );
+    const { CI, DM_AGENT } = process.env;
+    delete process.env.CI;
+    delete process.env.DM_AGENT;
+    for (const [stream] of terminal)
+      Object.defineProperty(stream, 'isTTY', { value: true, configurable: true });
+    const asks = [
+      ['companies', 'search', '--query', 'Glow', '--state', 'TX'],
+      ['companies', 'enrich', '--domain', 'example.com'],
+      ['companies', 'export', '--saved-search', 'b81b3a49-56a2-4f0e-9d0b-6c2f1a7e4d10'],
+    ];
+    try {
+      for (const ask of asks) await run(...ask);
+      for (const ask of asks) await run(...ask, '--yes');
+    } finally {
+      for (const [stream, was] of terminal) {
+        if (was) Object.defineProperty(stream, 'isTTY', was);
+        else delete (stream as { isTTY?: boolean }).isTTY;
+      }
+      if (CI !== undefined) process.env.CI = CI;
+      if (DM_AGENT !== undefined) process.env.DM_AGENT = DM_AGENT;
+    }
+    expect(asked()).toEqual([
+      '/companies/search quote',
+      '/companies/enrich quote',
+      '/companies/export quote',
+      '/companies/search records',
+      '/companies/enrich records',
+      '/companies/export records',
+    ]);
+  });
+
   it('answers a free count without --yes', async () => {
     mockApiRequest.mockResolvedValue({ data: [{ homes: 1200 }], credits: { estimated: 0 } });
     await run('query', 'sql', COUNT);

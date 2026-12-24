@@ -100,7 +100,7 @@ Before buying, show the exact plan, recurring price, currency, billing interval,
 
 ### Custom Query and company data
 
-Both are for paid workspaces on DealMachine's newer property data. `dm account --json` (`features.custom_query`, `features.companies`) says whether this one is on it. A `v2_required` or `custom_query_required` refusal means it is not: say so and answer with ordinary search instead.
+Both are for paid workspaces on DealMachine's newer property data. `dm account --json` (`features.custom_query`, `features.companies`) says whether this one is on it. A `v2_required` refusal means it is not. `custom_query_required` means Custom Query is switched off right now. Either way say so and answer with ordinary search instead.
 
 Running a Custom Query also needs a plan with custom agent access, and no standard plan includes it today. On `custom_query_plan_required`, do not retry: say it needs that plan, give the user the link to book a call with sales (https://book.dealmachine.com/sales/call), answer with ordinary search where filters can, and ask what they want it for. If they say, send the query once more with `access_reason` (`--access-reason`).
 
@@ -423,7 +423,8 @@ For property search, people search, and name enrichment, request a free estimate
 `--estimate-cost`. Non-interactive calls also estimate automatically unless `--yes` is supplied.
 Never add `--yes` until the user has approved the displayed `estimated_credits`.
 An email, phone or name estimate is the most the lookup can cost, worked out from what you send.
-It never says whether anyone matches, and a miss is free. An export estimate is a maximum too:
+It never says whether anyone matches, and a miss is free. It counts up to 4 people for each email
+or phone, so one shared by more people can cost more. An export estimate is a maximum too:
 phone, email and other contact settings do not lower it. Say "up to N credits".
 
 **Example confirmation:**

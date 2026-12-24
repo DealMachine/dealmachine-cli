@@ -12,8 +12,14 @@ export function stopWith(message: string): never {
   process.exit(1);
 }
 
-/** Query Endpoints that quote before they spend, at a terminal as well as in a script. */
-const QUOTES_FIRST = new Set(['/query', '/query/sql']);
+/** Endpoints that quote before they spend, at a terminal as well as in a script. */
+const QUOTES_FIRST = new Set([
+  '/query',
+  '/query/sql',
+  '/companies/search',
+  '/companies/enrich',
+  '/companies/export',
+]);
 
 /**
  * Endpoints whose real run starts an export even when it costs nothing (a file, an entry in the
@@ -34,8 +40,8 @@ export async function sendWithCreditSafety(
   estimate: boolean
 ) {
   let safety = estimate ? applyCreditSafety(body, options) : undefined;
-  // A query quotes records first wherever it runs: typed at a terminal too, it spends nothing
-  // until --yes. A free count still runs straight away below. Other metered Commands keep the
+  // A query or a company request quotes first wherever it runs: typed at a terminal too, it
+  // spends nothing until --yes. A free count still runs straight away below. Other metered Commands keep the
   // CLI's shared rule.
   if (QUOTES_FIRST.has(path) && !options.yes && body.estimate_cost !== true) {
     body.estimate_cost = true;
