@@ -954,7 +954,7 @@ unless `--style` says otherwise.
 
 `--buildings` stands the real buildings up at their own heights, with the ones that hold a
 property, a pin or a place from `--values` in color. Use it for one address, a few near each
-other, a `--circle` of half a mile or less, or a `--zoom` of 15 or more. The outlines come from USA
+other, a `--circle` of a quarter of a mile or less, or a `--zoom` of 15 or more. The outlines come from USA
 Structures (FEMA and Oak Ridge National Laboratory, CC BY 4.0); the credit is printed on the map,
 so keep it there when you publish one.
 
