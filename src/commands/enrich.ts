@@ -54,17 +54,12 @@ interface NameEnrichResponse {
   warning?: string;
 }
 
-/** What estimate_cost returns. An email or phone quote has no pages. */
+/**
+ * What estimate_cost returns: the most the lookup can cost, worked out from what was sent. It
+ * never says how many people match.
+ */
 interface EstimateResponse {
-  totals: { people: number; properties: number; people_fewer_than?: number };
-  pagination?: {
-    page: number;
-    per_page: number;
-    total_results: number;
-    total_pages: number;
-    has_next_page: boolean;
-    has_previous_page: boolean;
-  };
+  totals: { submitted?: number };
   estimated_credits: {
     this_page: number;
     total_all_pages: number;
@@ -956,12 +951,10 @@ function isEstimateResponse(data: object): data is EstimateResponse {
 
 function printEstimateResult(title: string, data: EstimateResponse): void {
   printHeader(`${title} Estimate`);
-  printTotals(data.totals);
-  if (data.pagination) printPagination(data.pagination, data.totals.people_fewer_than);
   console.log();
   console.log(
     chalk.dim(
-      `  ${chalk.cyan('estimated credits')}: ${data.estimated_credits.this_page.toLocaleString()} this page | ${data.estimated_credits.total_all_pages.toLocaleString()} all pages`
+      `  ${chalk.cyan('estimated credits')}: up to ${data.estimated_credits.this_page.toLocaleString()}`
     )
   );
   console.log(

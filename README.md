@@ -808,7 +808,7 @@ dm enrich name "Jane Doe" --fields estimated_household_income,estimated_value
 | `--zip <code>`         | Narrow by ZIP code            |
 | `--include-properties` | Include associated properties |
 | `--fields <csv>`       | Field IDs from `dm fields`     |
-| `--estimate-cost`      | Preview count and credits     |
+| `--estimate-cost`      | Preview the most it can cost  |
 | `--yes`                | Confirm approved credit spend |
 | `--page <n>`           | Page number                   |
 | `--per-page <n>`       | Results per page              |

@@ -422,6 +422,9 @@ Tell the user in natural language:
 For property search, people search, and name enrichment, request a free estimate first with
 `--estimate-cost`. Non-interactive calls also estimate automatically unless `--yes` is supplied.
 Never add `--yes` until the user has approved the displayed `estimated_credits`.
+An email, phone or name estimate is the most the lookup can cost, worked out from what you send.
+It never says whether anyone matches, and a miss is free. An export estimate is a maximum too:
+phone, email and other contact settings do not lower it. Say "up to N credits".
 
 **Example confirmation:**
 

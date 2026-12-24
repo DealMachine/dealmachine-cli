@@ -292,8 +292,8 @@ describe('lists, exports, filters, usage, and phone display', () => {
 
   it('prints the quote of an email or phone lookup, and the warning of a name page the credits cut short (APP-29686)', async () => {
     const quote = {
-      totals: { people: 9, people_fewer_than: 10, properties: 0, submitted: 1 },
-      estimated_credits: { this_page: 9, total_all_pages: 9, breakdown: { people: 9, properties: 0, already_accessed: 0, note: 'Upper bound.' } },
+      totals: { submitted: 1 },
+      estimated_credits: { this_page: 4, total_all_pages: 4, breakdown: { people: 4, properties: 0, already_accessed: 0, note: 'This is a maximum.' } },
     };
     for (const [command, title, row] of [
       [enrichEmail, 'Email Enrichment Estimate', { email: 'jane@example.com' }],
@@ -304,8 +304,9 @@ describe('lists, exports, filters, usage, and phone display', () => {
       await command(undefined, { body: JSON.stringify({ data: [row], estimate_cost: true }) });
       const out = finish();
       expect(printHeader).toHaveBeenLastCalledWith(title);
-      expect(printTotals).toHaveBeenLastCalledWith(quote.totals);
-      expect(out).toContain('Upper bound.');
+      expect(printTotals).not.toHaveBeenCalled();
+      expect(out).toContain('up to 4');
+      expect(out).toContain('This is a maximum.');
       expect(printPagination).not.toHaveBeenCalled();
     }
 
