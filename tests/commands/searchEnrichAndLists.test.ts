@@ -7,7 +7,8 @@ const { mockApiRequest, mockParseRequestBody, mockPrintWarning } = vi.hoisted(()
 }));
 
 vi.mock('../../src/lib/client.js', () => ({ apiRequest: mockApiRequest, formatDate: () => 'Sep 24, 2026' }));
-vi.mock('../../src/lib/output.js', () => ({
+vi.mock('../../src/lib/output.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/lib/output.js')>()),
   isQuiet: vi.fn(() => false),
   parseRequestBody: mockParseRequestBody,
   printJson: vi.fn(), printHeader: vi.fn(), printKeyValue: vi.fn(), printTable: vi.fn(),
@@ -17,7 +18,7 @@ vi.mock('../../src/lib/output.js', () => ({
   createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), warn: vi.fn(), succeed: vi.fn(), text: '' })),
 }));
 
-import { createSpinner, printJson, printKeyValue, printTable } from '../../src/lib/output.js';
+import { createSpinner, printHeader, printJson, printKeyValue, printPagination, printTable, printTotals } from '../../src/lib/output.js';
 import { comps } from '../../src/commands/comps.js';
 import { drivingGet, drivingList } from '../../src/commands/driving.js';
 import { enrichAddress, enrichApn, enrichEmail, enrichLatLng, enrichName, enrichPhone } from '../../src/commands/enrich.js';
@@ -287,6 +288,41 @@ describe('lists, exports, filters, usage, and phone display', () => {
       await expect(exportRecords({ addressFormat: 'split', json: true })).rejects.toThrow('--address-format must be full or parsed');
       expect(mockApiRequest).not.toHaveBeenCalled();
     }
+  });
+
+  it('prints the quote of an email or phone lookup, and the warning of a name page the credits cut short (APP-29686)', async () => {
+    const quote = {
+      totals: { submitted: 1 },
+      estimated_credits: { this_page: 4, total_all_pages: 4, breakdown: { people: 4, properties: 0, already_accessed: 0, note: 'This is a maximum.' } },
+    };
+    for (const [command, title, row] of [
+      [enrichEmail, 'Email Enrichment Estimate', { email: 'jane@example.com' }],
+      [enrichPhone, 'Phone Enrichment Estimate', { phone: '5125550131' }],
+    ] as const) {
+      mockApiRequest.mockResolvedValue(quote);
+      const finish = captureLog();
+      await command(undefined, { body: JSON.stringify({ data: [row], estimate_cost: true }) });
+      const out = finish();
+      expect(printHeader).toHaveBeenLastCalledWith(title);
+      expect(printTotals).not.toHaveBeenCalled();
+      expect(out).toContain('up to 4');
+      expect(out).toContain('This is a maximum.');
+      expect(printPagination).not.toHaveBeenCalled();
+    }
+
+    mockApiRequest.mockResolvedValue({
+      data: [{ dm_person_id: 'per_1', full_name: 'JANE DOE', property_count: 2 }],
+      pagination: { page: 1, per_page: 25, total: 9, total_pages: 1, people_fewer_than: 10 },
+      credits: { used: 1, properties: 0, people: 1, deduplicated: 0 },
+      warning: 'Data credit limit reached. Only the people and properties your credits cover are on this page.',
+    });
+    const finish = captureLog();
+    await enrichName('Jane Doe', { yes: true });
+    finish();
+    expect(mockPrintWarning).toHaveBeenCalledWith(
+      expect.stringContaining('Only the people and properties your credits cover')
+    );
+    expect(printPagination).toHaveBeenLastCalledWith(expect.objectContaining({ total_results: 9 }), 10);
   });
 
   it('lists addresses skipped for credits apart from no-matches so they can be retried (APP-15478)', async () => {
@@ -656,6 +692,21 @@ describe('recipes and one count for many places (APP-28438)', () => {
         { place: 'zip_code 63101', properties: '400', people: '0', total: '400' },
         { place: 'zip_code 63102', properties: '500', people: '0', total: '500' },
       ],
+      ['place', 'properties', 'people', 'total']
+    );
+
+    // The API gives 9 for any few people and says so: the row reads "fewer than 10" (APP-29686).
+    mockParseRequestBody.mockResolvedValueOnce({ locations: zips.slice(0, 1) });
+    const few = { total_properties: 4, total_people: 9, total_results: 4, people_fewer_than: 10 };
+    mockApiRequest.mockResolvedValueOnce({
+      ...few,
+      locations: [{ index: 0, location: zips[0], ...few }],
+    });
+    const finishFew = captureLog();
+    await propertiesCount({ file: 'zips.json', eachLocation: true });
+    expect(finishFew()).toMatch(/People:\S*\s+fewer than 10/);
+    expect(printTable).toHaveBeenLastCalledWith(
+      [{ place: 'zip_code 63101', properties: '4', people: 'fewer than 10', total: '4' }],
       ['place', 'properties', 'people', 'total']
     );
 

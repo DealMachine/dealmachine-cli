@@ -10,7 +10,10 @@ import {
   printJson,
   printHeader,
   printTable,
+  countWords,
   printPagination,
+  resultsFewerThan,
+  type FewerThan,
   printTotals,
   printCredits,
   printWarning,
@@ -41,7 +44,7 @@ import {
 // ============================================================================
 
 interface SearchResponse {
-  totals: { properties: number; people: number };
+  totals: { properties: number; people: number } & FewerThan;
   credits: { used: number; properties: number; people: number; deduplicated: number };
   data: Record<string, unknown>[];
   pagination: {
@@ -56,7 +59,7 @@ interface SearchResponse {
 }
 
 interface SearchEstimateResponse {
-  totals: { properties: number; people: number };
+  totals: { properties: number; people: number } & FewerThan;
   pagination: SearchResponse['pagination'];
   estimated_credits: {
     this_page: number;
@@ -72,7 +75,7 @@ interface SearchEstimateResponse {
 
 type SearchApiResponse = SearchResponse | SearchEstimateResponse;
 
-interface CountTotals {
+interface CountTotals extends FewerThan {
   total_properties: number;
   total_people: number;
   total_results: number;
@@ -169,7 +172,7 @@ export async function propertiesSearch(
   }
 
   printHeader('Property Search Results');
-  printTotals({ properties: data.totals.properties, people: data.totals.people });
+  printTotals({ ...data.totals });
   if (data.warning) printWarning(data.warning);
   console.log();
 
@@ -186,7 +189,7 @@ export async function propertiesSearch(
     printTable(rows, ['id', 'address', 'city', 'state', 'value', 'contacts']);
   }
 
-  printPagination(data.pagination);
+  printPagination(data.pagination, resultsFewerThan(data.totals));
   printCredits(data.credits);
   console.log();
 }
@@ -197,8 +200,8 @@ function isSearchEstimateResponse(data: SearchApiResponse): data is SearchEstima
 
 function printSearchEstimate(data: SearchEstimateResponse): void {
   printHeader('Property Search Estimate');
-  printTotals(data.totals);
-  printPagination(data.pagination);
+  printTotals({ ...data.totals });
+  printPagination(data.pagination, resultsFewerThan(data.totals));
   console.log();
   console.log(
     chalk.dim(
@@ -241,17 +244,17 @@ export async function propertiesCount(
   }
 
   printHeader('Property Count');
-  console.log(`  ${chalk.cyan('Properties:')}  ${data.total_properties.toLocaleString()}`);
-  console.log(`  ${chalk.cyan('People:')}      ${data.total_people.toLocaleString()}`);
-  console.log(`  ${chalk.cyan('Total:')}       ${data.total_results.toLocaleString()}`);
+  console.log(`  ${chalk.cyan('Properties:')}  ${countWords(data.total_properties, data.properties_fewer_than)}`);
+  console.log(`  ${chalk.cyan('People:')}      ${countWords(data.total_people, data.people_fewer_than)}`);
+  console.log(`  ${chalk.cyan('Total:')}       ${countWords(data.total_results, resultsFewerThan(data))}`);
   if (data.locations?.length) {
     console.log();
     printTable(
       data.locations.map((place) => ({
         place: placeLabel(place.location),
-        properties: place.total_properties.toLocaleString(),
-        people: place.total_people.toLocaleString(),
-        total: place.total_results.toLocaleString(),
+        properties: countWords(place.total_properties, place.properties_fewer_than),
+        people: countWords(place.total_people, place.people_fewer_than),
+        total: countWords(place.total_results, resultsFewerThan(place)),
       })),
       ['place', 'properties', 'people', 'total']
     );

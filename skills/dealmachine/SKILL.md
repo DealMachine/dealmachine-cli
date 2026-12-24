@@ -102,8 +102,15 @@ Ask one focused question only when a missing detail would materially change the 
 - Use the email, phone, or name enrichment tool for a person.
 - Narrow name searches with a location.
 
-### Custom Query (when enabled on your account)
+### Companies (when enabled on your account)
 
+- Use `dealmachine_company_search` or `dm companies search` to find businesses, `dealmachine_company_enrich` or `dm companies enrich` for one you can name, and `dealmachine_company_contacts` or `dm companies contacts` for the people who own or run it.
+- Look filters up with `dealmachine_company_filters` or `dm companies filters`, and count for free with `count_only` or `--count-only` first.
+- A company is 1 people credit and each contact is 1 more. Quote before you spend, and read contacts only for the companies the user picked.
+
+### Custom Query (needs a plan with custom agent access)
+
+- No standard plan includes it today. On `custom_query_plan_required`, do not retry: give the user the link to book a call with sales (https://book.dealmachine.com/sales/call), use ordinary search where filters can answer, and ask what they want it for so you can send it once as `access_reason`.
 - When your connected MCP server exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use them for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls.
 - Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) (or load the MCP `custom-query` prompt, or run `dm agents skill custom-query`) for verified investor field mappings, fixed-list label lookups, select-only pitfalls, location rules, joins, and credit-safe execution.
 

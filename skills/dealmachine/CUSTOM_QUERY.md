@@ -1,10 +1,19 @@
 # DealMachine Custom Query Skill (MCP)
 
+**Running a query needs a plan with custom agent access, and no standard plan includes it today.** To ask for it, the user books a call with sales: https://book.dealmachine.com/sales/call. The reference, the field catalog and the validator are open without it.
+
+When a query is refused with `custom_query_plan_required`, nothing ran and nothing was charged:
+
+1. Do not retry or reword it. Every query, count and estimate gets the same answer.
+2. Tell the user it needs that plan and give them the booking link.
+3. Offer what filters can do, and do it when it answers the question: the ordinary property, people and company searches count and return records that match a set of filters.
+4. Ask what they want Custom Query for. If they say, send the same query once more with `access_reason`: one sentence, up to 300 characters, without names, contact details or addresses. It is refused again, and the DealMachine team sees the reason.
+
 Use `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql` when your connected DealMachine MCP account exposes Custom Query tools. The text compiles to a structured query against DealMachine's serving engine; nothing runs as raw SQL.
 
 ## When to use Custom Query
 
-Use Custom Query when the user asks a question whose answer is a count, a grouped breakdown, a ranking, a comparison, an OR-across-filter count, a cross-dataset join, or a small custom-column record pull. For building reusable lists/exports or looking up one known address or person, prefer the standard search, list, or enrichment tools.
+Use Custom Query when the plan has it and the user asks a question whose answer is a count, a grouped breakdown, a ranking, a comparison, an OR-across-filter count, a cross-dataset join, or a small custom-column record pull. For building reusable lists/exports or looking up one known address or person, prefer the standard search, list, or enrichment tools.
 
 ## MCP workflow
 
@@ -12,7 +21,8 @@ Use Custom Query when the user asks a question whose answer is a count, a groupe
 2. **Look up fixed-list labels (FREE):** Whenever a field shows `[N values]` (such as `additional_property_types`, `occupation`, `mortgage_1_loan_type`, or `building_style`), call `dealmachine_query_reference` with `field` (and optional `value_search`, such as `"duplex"` or `"warehouse"`) to read exact quoted labels. Never guess a label.
 3. **Validate complex drafts (FREE):** Call `dealmachine_query_sql_validate` to check syntax, field aliases, joins, and city/county resolution before running.
 4. **Quote paid record rows first (FREE):** Counts and grouped summaries cost 0 credits and run immediately with `dealmachine_query_sql`. Record rows (and `SUM`/`AVG`/`MIN`/`MAX` or grouping by public ID) cost 1 data credit per distinct delivered entity with billing-cycle deduplication: call `dealmachine_query_sql` with `estimate_cost: true` first, report `credits.estimated` to the user, and rerun with `estimate_cost: false` only after approval.
-5. **Present readable results:** Fixed-list columns return stored IDs; map them using `query.value_labels` so the user sees human labels (such as "Single Family"), never numeric IDs. Report `credits.used` when above zero.
+5. **Read free answers for what they are:** A free count describes at least 10 records: a total that comes back `null` means fewer than 10 (never say zero), and smaller groups are left out, so say that when it matters. A free count cannot be narrowed by public IDs (except one `dm_company_id`, to count the properties or people joined to that company), cannot combine a name or a street address with other details, and cannot ask about a company's phone or email or a property owner's name: select those records instead, which is paid. When a quote has `query.estimate_is_maximum`, report it as the most the page can cost. The most a page can cost, its `LIMIT` for each kind of record it selects, is held before it runs and the unused part is returned, so set `LIMIT` to what the user agreed to pay for: a balance or credit limit below it is refused before anything is read. Records already paid for this cycle open free by ID.
+6. **Present readable results:** Fixed-list columns return stored IDs; map them using `query.value_labels` so the user sees human labels (such as "Single Family"), never numeric IDs. Report `credits.used` when above zero.
 
 ## Custom Query Skill
 
@@ -57,7 +67,7 @@ Compare boolean flag fields with `true` or `false` (or `1` / `0`). Use only fiel
   - Occupation and signals: `occupation` and `occupation_group` (look up exact labels before filtering), `is_real_estate_agent = true`, `is_business_owner = true`, `has_investment_type_real_estate = true`, `has_likely_to_move = true`, `has_veteran_in_household = true`, `has_potential_first_time_home_buyer = true`.
   - Contact availability: `has_phone_number = true`, `has_active_phone_number = true`, `has_non_dnc_phone = true`, `has_wireless_phone = true`, `has_email_address = true`, `has_deliverable_email = true`.
 - **Companies** (`companies.<field>` when joined, bare name when `FROM companies`):
-  - Identity and category: `dm_company_id`, `name`, `legal_name`, `brand_name`, `company_type` (dimension), `industry_category` (dimension), `industry_subcategory` (dimension), `local_business_category` (dimension, snake_case such as `'hair_salon'`, `'coffee_shop'`, `'roofing_contractor'`), `naics_code` (dimension), `sic_code` (dimension).
+  - Identity and category: `dm_company_id`, `name`, `legal_name`, `brand_name`, `company_type` (dimension), `industry_category` (dimension), `industry_subcategory` (dimension), `local_business_category` (dimension, snake_case such as `'hair_salon'`, `'coffee_shop'`, `'roofing'`), `naics_code` (dimension), `sic_code` (dimension).
   - Locations and digital presence: `owned_property_count`, `physical_location_count`, `open_location_count`, `has_physical_location`, `has_website`, `primary_website_domain`, `primary_website_url`, `website_platform` (dimension, such as `'WordPress'`, `'Shopify'`), `has_business_phone`, `business_phone`, `has_business_email`, `business_email`, `has_social_profile`, `has_officers`, `officer_count`, `work_email_contact_count`.
   - Scale and status: `employee_count`, `employee_count_bucket` (dimension), `annual_revenue`, `annual_revenue_bucket` (dimension), `incorporation_date` (`'YYYY-MM-DD'` string), `year_founded` (string), `is_active`.
 

@@ -47,7 +47,8 @@ export async function parseRequestBody(options: {
   // From -f / --file flag
   if (options.file) {
     try {
-      const content = fs.readFileSync(options.file, 'utf-8');
+      // "-" is standard input, as the help of every --file flag says.
+      const content = fs.readFileSync(options.file === '-' ? 0 : options.file, 'utf-8');
       return JSON.parse(content);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
@@ -149,19 +150,41 @@ export function printPagination(pagination: {
   per_page: number;
   total_results: number;
   total_pages: number;
-}): void {
+}, fewerThan?: number): void {
   console.log();
   console.log(
     chalk.dim(
-      `Page ${pagination.page} of ${pagination.total_pages} (${pagination.total_results} total results)`
+      `Page ${pagination.page} of ${pagination.total_pages} (${countWords(pagination.total_results, fewerThan)} total results)`
     )
   );
 }
 
-export function printTotals(totals: Record<string, number>): void {
-  const parts = Object.entries(totals).map(
-    ([key, val]) => `${chalk.cyan(key)}: ${val}`
-  );
+/** Set when a count stands for a small group: the API never says how few people match. */
+export interface FewerThan {
+  people_fewer_than?: number;
+  properties_fewer_than?: number;
+}
+
+/** A count as a person reads it: "fewer than 10" when the API gave a stand-in for the number. */
+export function countWords(count: number, fewerThan?: number): string {
+  return fewerThan ? `fewer than ${fewerThan}` : count.toLocaleString();
+}
+
+/**
+ * Whether a total of results is a stand-in too. Only a search for people holds back both numbers:
+ * in a search for properties the total is properties, which are always exact.
+ */
+export function resultsFewerThan(totals: FewerThan): number | undefined {
+  return totals.properties_fewer_than && totals.people_fewer_than;
+}
+
+export function printTotals(totals: Record<string, number | undefined>): void {
+  const parts = Object.entries(totals)
+    .filter(([key]) => !key.endsWith('_fewer_than'))
+    .map(
+      ([key, value]) =>
+        `${chalk.cyan(key)}: ${totals[`${key}_fewer_than`] ? countWords(0, totals[`${key}_fewer_than`]) : value}`
+    );
   console.log(chalk.dim('  ' + parts.join('  |  ')));
 }
 

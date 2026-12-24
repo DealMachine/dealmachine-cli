@@ -41,20 +41,25 @@ type PersonEnrichResponse = EnrichResponse;
 
 interface NameEnrichResponse {
   data: Record<string, unknown>[];
-  pagination: { page: number; per_page: number; total: number; total_pages: number };
-  credits: { used: number; properties: number; people: number; deduplicated: number };
-}
-
-interface NameEstimateResponse {
-  totals: { people: number; properties: number };
   pagination: {
     page: number;
     per_page: number;
-    total_results: number;
+    total: number;
     total_pages: number;
-    has_next_page: boolean;
-    has_previous_page: boolean;
+    /** Set when fewer people match than this, and total is a stand-in. */
+    people_fewer_than?: number;
   };
+  credits: { used: number; properties: number; people: number; deduplicated: number };
+  /** Set when the credits left covered only part of the page. */
+  warning?: string;
+}
+
+/**
+ * What estimate_cost returns: the most the lookup can cost, worked out from what was sent. It
+ * never says how many people match.
+ */
+interface EstimateResponse {
+  totals: { submitted?: number };
   estimated_credits: {
     this_page: number;
     total_all_pages: number;
@@ -67,7 +72,7 @@ interface NameEstimateResponse {
   };
 }
 
-type NameEnrichApiResponse = NameEnrichResponse | NameEstimateResponse;
+type NameEnrichApiResponse = NameEnrichResponse | EstimateResponse;
 
 function parseFieldsCsv(value: string): string[] {
   return value
@@ -174,9 +179,13 @@ function isPaymentRequired(error: unknown): boolean {
   return (error as { status?: number } | null)?.status === PAYMENT_REQUIRED_STATUS;
 }
 
-/** An enrichment that skipped items for credits or left inputs unsent did not finish: exit non-zero. */
+/**
+ * An enrichment that skipped items for credits, trimmed its last result to them (the warning says
+ * so) or left inputs unsent did not finish: exit non-zero.
+ */
 function flagIncompleteRun(response: EnrichResponse): void {
-  if (hasSkippedItems(response) || (response.not_sent?.length ?? 0) > 0) process.exitCode = 1;
+  if (response.warning || hasSkippedItems(response) || (response.not_sent?.length ?? 0) > 0)
+    process.exitCode = 1;
 }
 
 /** Credit refusals only; other 402s (such as a declined card) get their own message. */
@@ -217,6 +226,10 @@ async function runBatchEnrichment(opts: {
   extraBody?: Record<string, unknown>;
 }): Promise<EnrichResponse> {
   const { items, arrayKey, endpoint, label, extraBody } = opts;
+  if (extraBody?.estimate_cost === true) {
+    console.error(chalk.red(`Error: estimate_cost takes up to ${API_BATCH_LIMIT} ${label} at a time.`));
+    process.exit(1);
+  }
   const responses: EnrichResponse[] = [];
   const totalBatches = Math.ceil(items.length / API_BATCH_LIMIT);
   const spinner = createSpinner(
@@ -885,8 +898,8 @@ export async function enrichName(
     return;
   }
 
-  if (isNameEstimateResponse(data)) {
-    printNameEstimateResult(data);
+  if (isEstimateResponse(data)) {
+    printEstimateResult('Name Enrichment', data);
     if (creditSafety.wasAutomaticallyEstimated) {
       printAutomaticEstimateNotice('the same name enrichment command');
     }
@@ -894,6 +907,7 @@ export async function enrichName(
   }
 
   printHeader('Name Enrichment');
+  if (data.warning) printWarning(data.warning);
   console.log();
 
   if (data.data.length > 0) {
@@ -914,12 +928,15 @@ export async function enrichName(
     console.log(chalk.dim('  No results found.'));
   }
 
-  printPagination({
-    page: data.pagination.page,
-    per_page: data.pagination.per_page,
-    total_results: data.pagination.total,
-    total_pages: data.pagination.total_pages,
-  });
+  printPagination(
+    {
+      page: data.pagination.page,
+      per_page: data.pagination.per_page,
+      total_results: data.pagination.total,
+      total_pages: data.pagination.total_pages,
+    },
+    data.pagination.people_fewer_than
+  );
   printCredits(data.credits);
   console.log();
 }
@@ -928,18 +945,16 @@ export async function enrichName(
 // Shared Output Helpers
 // ============================================================================
 
-function isNameEstimateResponse(data: NameEnrichApiResponse): data is NameEstimateResponse {
+function isEstimateResponse(data: object): data is EstimateResponse {
   return 'estimated_credits' in data;
 }
 
-function printNameEstimateResult(data: NameEstimateResponse): void {
-  printHeader('Name Enrichment Estimate');
-  printTotals(data.totals);
-  printPagination(data.pagination);
+function printEstimateResult(title: string, data: EstimateResponse): void {
+  printHeader(`${title} Estimate`);
   console.log();
   console.log(
     chalk.dim(
-      `  ${chalk.cyan('estimated credits')}: ${data.estimated_credits.this_page.toLocaleString()} this page | ${data.estimated_credits.total_all_pages.toLocaleString()} all pages`
+      `  ${chalk.cyan('estimated credits')}: up to ${data.estimated_credits.this_page.toLocaleString()}`
     )
   );
   console.log(
@@ -1033,7 +1048,11 @@ function printMatchWarnings(items: Record<string, unknown>[]): void {
   }
 }
 
-function printPersonEnrichResult(title: string, data: PersonEnrichResponse): void {
+function printPersonEnrichResult(title: string, data: PersonEnrichResponse | EstimateResponse): void {
+  if (isEstimateResponse(data)) {
+    printEstimateResult(title, data);
+    return;
+  }
   printHeader(title);
   printTotals({
     submitted: data.totals.submitted,

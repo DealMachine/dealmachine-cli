@@ -98,9 +98,15 @@ Before buying, show the exact plan, recurring price, currency, billing interval,
 - "save to a list...", "create a list...", "add to my list...", "show my lists...", "remove from list..."
 - Any mention of: DealMachine, dm CLI, property search, owner lookup, real estate data, property enrichment, comps, comparable sales
 
-### Custom Query via MCP (when enabled on the connected account)
+### Custom Query and company data
 
-When connected to DealMachine's hosted MCP server (`https://mcp.dealmachine.com`) and the account exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use Custom Query for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls. Load the full Custom Query skill with the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook before writing queries.
+Both are for paid workspaces on DealMachine's newer property data. `dm account --json` (`features.custom_query`, `features.companies`) says whether this one is on it. A `v2_required` refusal means it is not. `custom_query_required` means Custom Query is switched off right now. Either way say so and answer with ordinary search instead.
+
+Running a Custom Query also needs a plan with custom agent access, and no standard plan includes it today. On `custom_query_plan_required`, do not retry: say it needs that plan, give the user the link to book a call with sales (https://book.dealmachine.com/sales/call), answer with ordinary search where filters can, and ask what they want it for. If they say, send the query once more with `access_reason` (`--access-reason`).
+
+- **Custom Query** (plan with custom agent access) answers how many, which are the most, breakdowns, "this or that" counts, questions that join properties, people and companies, and tables with chosen columns. Use `dealmachine_query_reference`, `dealmachine_query_sql_validate` and `dealmachine_query_sql` (MCP) or `dm query reference|validate|sql` (CLI). Read the Custom Query skill before the first query: the MCP `custom-query` prompt, `dm agents skill custom-query`, or `CUSTOM_QUERY.md` beside this playbook. Counts and grouped counts are free; records are quoted first.
+- **Companies** finds businesses, one company, and the people who own or run it. Use `dealmachine_company_search`, `_enrich`, `_get`, `_contacts` and `_export` (MCP) or `dm companies search|enrich|get|contacts|export` (CLI). Look filters up first (`dealmachine_company_filters`, `dm companies filters`), count for free with `count_only` (`--count-only`), quote with `estimate_cost` (`--estimate-cost`), and spend only after the user agrees. A company is 1 people credit and each contact is 1 more, so ask for contacts only for the companies the user picked.
+- **"This or that" in an ordinary search**: send `filter_groups` with `operator: "or"` in the request body.
 
 ---
 
@@ -111,7 +117,7 @@ Follow these steps for every property, people or company search. They keep the a
 
 1. **Resolve each place once.** Turn every state, county, city or ZIP the person named into a location (`dealmachine_location_search` or `dm locations`) and reuse it in every later request.
 2. **Pick a recipe before building filters by hand.** Recipes are the ready-made searches the app offers as quick filters: Absentee Owners, Tired Landlords, Vacant Homes, Pre-Foreclosures, High Equity, Real Estate Investors, Real Estate Agents and more. List them with `dealmachine_recipes` (MCP), `dm recipes` (CLI) or `GET /v1/filters/recipes`, with `source_type` set to `properties` or `people`. Copy a recipe's `filters` into the request exactly as listed, then add the person's other criteria. Look filters up only for criteria no recipe covers.
-3. **Count once for the whole area.** One count with every place in `locations` answers "how many". When the person wants a number for each place, send one count with `"count_each_location": true` (CLI: `--each-location`). It returns each place's count and the total in one answer, for up to 15 places. Never count place by place in a loop.
+3. **Count once for the whole area.** One count with every place in `locations` answers "how many". When the person wants a number for each place, send one count with `"count_each_location": true` (CLI: `--each-location`). It returns each place's count and the total in one answer, for up to 15 places. Never count place by place in a loop. A count of people under 10, none included, always reads 9 with `people_fewer_than: 10` beside it: say "fewer than 10", never 9 or none.
 4. **Then search or export** with the same locations and filters.
 5. **Read a refusal before retrying.** A filter or field that does not exist is refused with the closest ones that do (`closest_filters`, `closest_fields`) and any recipe that fits (`closest_recipes`). Retry once with one of them, copied exactly; never guess another id. After `rate_limit_exceeded`, wait before the next request and never repeat a count you already have.
 <!-- /shared:search-protocol -->
@@ -417,6 +423,10 @@ Tell the user in natural language:
 For property search, people search, and name enrichment, request a free estimate first with
 `--estimate-cost`. Non-interactive calls also estimate automatically unless `--yes` is supplied.
 Never add `--yes` until the user has approved the displayed `estimated_credits`.
+An email, phone or name estimate is the most the lookup can cost, worked out from what you send.
+It never says whether anyone matches, and a miss is free. It counts up to 4 people for each email
+or phone, so one shared by more people can cost more. An export estimate is a maximum too:
+phone, email and other contact settings do not lower it. Say "up to N credits".
 
 **Example confirmation:**
 
