@@ -378,7 +378,11 @@ export async function propertiesHistory(id: string, options: { json?: boolean })
     for (const loan of entry.loans) {
       const amount = loan.amount === null ? 'amount not recorded' : formatCurrency(loan.amount);
       const from = loan.lender ? ` from ${loan.lender}` : '';
-      const details = [loan.loan_type, loan.is_open ? 'still open' : null].filter(Boolean);
+      const details = [
+        loan.loan_type,
+        loan.due_date ? `due ${loan.due_date}` : null,
+        loan.is_open ? 'still open' : null,
+      ].filter(Boolean);
       console.log(
         `    Loan: ${amount}${from}${details.length > 0 ? ` (${details.join(', ')})` : ''}`
       );
