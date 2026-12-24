@@ -18,7 +18,7 @@ vi.mock('../../src/lib/output.js', async (importOriginal) => ({
   createSpinner: vi.fn(() => ({ start() { return this; }, stop: vi.fn(), warn: vi.fn(), succeed: vi.fn(), text: '' })),
 }));
 
-import { createSpinner, printJson, printKeyValue, printTable } from '../../src/lib/output.js';
+import { createSpinner, printHeader, printJson, printKeyValue, printPagination, printTable, printTotals } from '../../src/lib/output.js';
 import { comps } from '../../src/commands/comps.js';
 import { drivingGet, drivingList } from '../../src/commands/driving.js';
 import { enrichAddress, enrichApn, enrichEmail, enrichLatLng, enrichName, enrichPhone } from '../../src/commands/enrich.js';
@@ -288,6 +288,40 @@ describe('lists, exports, filters, usage, and phone display', () => {
       await expect(exportRecords({ addressFormat: 'split', json: true })).rejects.toThrow('--address-format must be full or parsed');
       expect(mockApiRequest).not.toHaveBeenCalled();
     }
+  });
+
+  it('prints the quote of an email or phone lookup, and the warning of a name page the credits cut short (APP-29686)', async () => {
+    const quote = {
+      totals: { people: 9, people_fewer_than: 10, properties: 0, submitted: 1 },
+      estimated_credits: { this_page: 9, total_all_pages: 9, breakdown: { people: 9, properties: 0, already_accessed: 0, note: 'Upper bound.' } },
+    };
+    for (const [command, title, row] of [
+      [enrichEmail, 'Email Enrichment Estimate', { email: 'jane@example.com' }],
+      [enrichPhone, 'Phone Enrichment Estimate', { phone: '5125550131' }],
+    ] as const) {
+      mockApiRequest.mockResolvedValue(quote);
+      const finish = captureLog();
+      await command(undefined, { body: JSON.stringify({ data: [row], estimate_cost: true }) });
+      const out = finish();
+      expect(printHeader).toHaveBeenLastCalledWith(title);
+      expect(printTotals).toHaveBeenLastCalledWith(quote.totals);
+      expect(out).toContain('Upper bound.');
+      expect(printPagination).not.toHaveBeenCalled();
+    }
+
+    mockApiRequest.mockResolvedValue({
+      data: [{ dm_person_id: 'per_1', full_name: 'JANE DOE', property_count: 2 }],
+      pagination: { page: 1, per_page: 25, total: 9, total_pages: 1, people_fewer_than: 10 },
+      credits: { used: 1, properties: 0, people: 1, deduplicated: 0 },
+      warning: 'Data credit limit reached. Only the people and properties your credits cover are on this page.',
+    });
+    const finish = captureLog();
+    await enrichName('Jane Doe', { yes: true });
+    finish();
+    expect(mockPrintWarning).toHaveBeenCalledWith(
+      expect.stringContaining('Only the people and properties your credits cover')
+    );
+    expect(printPagination).toHaveBeenLastCalledWith(expect.objectContaining({ total_results: 9 }), 10);
   });
 
   it('lists addresses skipped for credits apart from no-matches so they can be retried (APP-15478)', async () => {
