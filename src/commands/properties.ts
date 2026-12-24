@@ -1,5 +1,5 @@
 /**
- * Properties commands — search, get, ids, count, export
+ * Properties commands — search, get, history, ids, count, export
  */
 
 import chalk from 'chalk';
@@ -305,6 +305,83 @@ export async function propertiesGet(
     for (const ct of contacts) {
       const name = ct.full_name || [ct.first_name, ct.last_name].filter(Boolean).join(' ') || '—';
       console.log(`  ${chalk.cyan(String(ct.dm_person_id || '').padEnd(18))} ${name}`);
+    }
+  }
+
+  printCredits(data.credits);
+  console.log();
+}
+
+// ============================================================================
+// Recorded sales and loans
+// ============================================================================
+
+interface PropertyTransaction {
+  id: string;
+  type: 'sale' | 'transfer' | 'loan';
+  recording_date: string | null;
+  sale_date: string | null;
+  document_type: string | null;
+  document_number: string | null;
+  price: number | null;
+  price_is_estimated: boolean;
+  buyers: string[];
+  sellers: string[];
+  loans: {
+    amount: number | null;
+    lender: string | null;
+    loan_type: string | null;
+    due_date: string | null;
+    is_open: boolean;
+  }[];
+}
+
+interface PropertyHistoryResponse {
+  data: { dm_property_id: string; transactions: PropertyTransaction[]; total: number };
+  credits: { used: number; properties: number; deduplicated: number; licensed: number };
+}
+
+export async function propertiesHistory(id: string, options: { json?: boolean }): Promise<void> {
+  const spinner = createSpinner('Fetching sales and loans...').start();
+  const data = await apiRequest<PropertyHistoryResponse>(
+    `/properties/${encodeURIComponent(id)}/transactions`
+  );
+  spinner.stop();
+
+  if (options.json) {
+    printJson(data);
+    return;
+  }
+
+  printHeader(`Sales and loans of ${id}`);
+  const { transactions } = data.data;
+  if (transactions.length === 0) {
+    console.log('  No recorded sales or loans.');
+  }
+  for (const entry of transactions) {
+    const price =
+      entry.type === 'loan'
+        ? ''
+        : entry.price === null
+          ? 'No price recorded'
+          : `${formatCurrency(entry.price)}${entry.price_is_estimated ? ' (estimated)' : ''}`;
+    const heading = [
+      entry.recording_date ?? entry.sale_date ?? 'No date',
+      entry.document_type ?? entry.type,
+      price,
+    ];
+    console.log(`  ${chalk.cyan(heading.filter(Boolean).join('  '))}`);
+    if (entry.buyers.length > 0) {
+      console.log(`    ${entry.type === 'loan' ? 'Borrower' : 'Buyer'}: ${entry.buyers.join(', ')}`);
+    }
+    if (entry.sellers.length > 0) console.log(`    Seller: ${entry.sellers.join(', ')}`);
+    for (const loan of entry.loans) {
+      const amount = loan.amount === null ? 'amount not recorded' : formatCurrency(loan.amount);
+      const from = loan.lender ? ` from ${loan.lender}` : '';
+      const details = [loan.loan_type, loan.is_open ? 'still open' : null].filter(Boolean);
+      console.log(
+        `    Loan: ${amount}${from}${details.length > 0 ? ` (${details.join(', ')})` : ''}`
+      );
     }
   }
 

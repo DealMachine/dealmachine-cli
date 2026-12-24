@@ -699,6 +699,10 @@ dm properties get prop_12345
 dm properties get prop_12345 --contact-audience owners
 dm properties get prop_12345 --json
 
+# Every recorded sale and loan, newest first (1 property credit)
+dm properties history prop_12345
+dm properties history prop_12345 --json
+
 # Get multiple by IDs
 dm properties ids prop_12345 prop_67890
 dm properties ids --body '{"ids": ["prop_12345", "prop_67890"]}'
