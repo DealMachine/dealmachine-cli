@@ -150,6 +150,8 @@ export async function apiRequest<T>(
      * nothing to keep the usual message and hints.
      */
     describeError?: (status: number, error: ApiError) => ApiErrorDescription | undefined;
+    /** When true, a good answer comes back as it is, for a file such as an image. */
+    asResponse?: boolean;
   } = {}
 ): Promise<T> {
   const { method = 'GET', body, query } = options;
@@ -313,6 +315,7 @@ export async function apiRequest<T>(
     process.exit(1);
   }
 
+  if (options.asResponse) return response as T;
   return response.json() as Promise<T>;
 }
 
