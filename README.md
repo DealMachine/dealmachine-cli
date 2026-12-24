@@ -989,7 +989,7 @@ dm map export terrain --bounds -106.6,39,-105,40 --image --sharp
 | ----------------------------------- | ------------------------------------------------------------------- |
 | `--bounds <west,south,east,north>`  | The area your map shows                                             |
 | `--image`                           | A see-through PNG instead of GeoJSON                                |
-| `--width <pixels>`                  | How wide your map shows the area (default: 1024, up to 1280)        |
+| `--width <pixels>`                  | How wide your map shows the area (default: 1024, up to 2560)        |
 | `--sharp`                           | With `--image`: twice the pixels                                    |
 | `--from <date>`, `--to <date>`      | For a layer with dates, as `YYYY-MM-DD`                             |
 | `--regions <kind>`                  | For DealMachine's own layers: `county`, `zip` or `school`           |

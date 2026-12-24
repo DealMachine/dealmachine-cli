@@ -1193,7 +1193,7 @@ mapCmd
   .description('Save a map layer for a map of your own, as GeoJSON with its colors or as a see-through image')
   .option('--bounds <west,south,east,north>', 'The area your map shows')
   .option('--image', 'A see-through PNG of exactly that area instead of GeoJSON; every layer has one')
-  .option('--width <pixels>', 'How wide your map shows the area, which decides the detail (default: 1024, up to 1280)')
+  .option('--width <pixels>', 'How wide your map shows the area, which decides the detail (default: 1024, up to 2560)')
   .option('--sharp', 'With --image: twice the pixels, for a sharp screen')
   .option('--from <date>', 'For a layer with dates: from this day on, as YYYY-MM-DD')
   .option('--to <date>', 'For a layer with dates: up to and including this day')

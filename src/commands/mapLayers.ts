@@ -278,14 +278,14 @@ export async function mapExport(layerId: string, options: MapExportOptions): Pro
     );
   }
   if (options.sharp && !options.image) fail('--sharp goes with --image.');
-  if (options.width !== undefined && Number(options.width) < 64) fail('--width takes a whole number from 64 to 1280.');
+  if (options.width !== undefined && Number(options.width) < 64) fail('--width takes a whole number from 64 to 2560.');
   // Said before anything is asked for, not after the wait.
   if (options.out && !existsSync(dirname(resolve(options.out)))) fail(`There is no folder ${dirname(resolve(options.out))}.`);
   const response = await read<Response>(
     `/map/layers/${encodeURIComponent(layerId)}/${options.image ? 'image' : 'geojson'}`,
     {
       ...numbers(options.bounds, ['west', 'south', 'east', 'north'], '--bounds'),
-      width: whole(options.width, '--width', 1280),
+      width: whole(options.width, '--width', 2560),
       from: options.from,
       to: options.to,
       regions: options.regions,
