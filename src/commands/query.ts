@@ -8,8 +8,13 @@ import type { CreditSafetyOptions } from '../lib/creditSafety.js';
 import { parseRequestBody, printJson } from '../lib/output.js';
 import { sendWithCreditSafety, stopWith } from '../lib/quoteFirst.js';
 
-type BodyOptions = CreditSafetyOptions & { body?: string; file?: string };
-type TextOptions = CreditSafetyOptions & { file?: string };
+type ReasonOption = { accessReason?: string };
+type BodyOptions = CreditSafetyOptions & ReasonOption & { body?: string; file?: string };
+type TextOptions = CreditSafetyOptions & ReasonOption & { file?: string };
+
+const ACCESS_REASON_FLAG = '--access-reason <text>';
+const ACCESS_REASON_HELP =
+  'What you want Custom Query for, sent to the DealMachine team when your plan does not have it';
 
 /** Query-language text from the argument, a file (`-` for stdin), or piped stdin. */
 export async function readQueryText(text: string | undefined, options: { file?: string }) {
@@ -36,6 +41,7 @@ export async function runQueryText(
   options: TextOptions
 ) {
   const body: Record<string, unknown> = { query: await readQueryText(text, options) };
+  if (options.accessReason) body.access_reason = options.accessReason;
   await sendWithCreditSafety(path, body, options, path === '/query/sql');
 }
 
@@ -49,7 +55,9 @@ export function registerQueryCommands(program: Command) {
 Use a query for a count, a breakdown by place, a ranking, or a question that joins properties,
 people and companies. Counts and breakdowns spend no data credits. Rows of records cost one
 data credit for each property, person or company delivered, and are quoted until you add --yes.
-Needs the current data engine: "dm account --json" says so under features.custom_query.
+Running a query needs a plan with custom agent access, and no standard plan includes it today.
+To ask for it, book a call with sales: https://book.dealmachine.com/sales/call
+reference, schema and validate work without it.
 
 Examples:
   dm query reference --search "acres"
@@ -79,24 +87,28 @@ Examples:
     );
   query
     .command('run')
-    .description('Run a bounded JSON query. Scripted calls default to cost estimates.')
+    .description('Run a bounded JSON query. Needs a plan with custom agent access. Scripted calls default to cost estimates.')
     .option('--body <json>', 'Structured query JSON')
     .option('-f, --file <path>', 'Read query JSON from a file or - for stdin')
     .option('--estimate-cost', 'Estimate credits without returning records')
     .option('--yes', 'Execute the authorized query, including any data credits')
     .option('--json', 'Output as JSON')
-    .action(async (options: BodyOptions) =>
-      sendWithCreditSafety('/query', await parseRequestBody(options), options, true)
-    );
+    .option(ACCESS_REASON_FLAG, ACCESS_REASON_HELP)
+    .action(async (options: BodyOptions) => {
+      const body = await parseRequestBody(options);
+      if (options.accessReason) body.access_reason = options.accessReason;
+      await sendWithCreditSafety('/query', body, options, true);
+    });
   query
     .command('sql [text]')
     .description(
-      'Run query-language text (SELECT ... FROM properties|people|companies [WITHIN ...] ...). Records are quoted until --yes.'
+      'Run query-language text (SELECT ... FROM properties|people|companies [WITHIN ...] ...). Needs a plan with custom agent access. Records are quoted until --yes.'
     )
     .option('-f, --file <path>', 'Read the query text from a file or - for stdin')
     .option('--estimate-cost', 'Estimate credits without returning records')
     .option('--yes', 'Execute the authorized query, including any data credits')
     .option('--json', 'Output as JSON')
+    .option(ACCESS_REASON_FLAG, ACCESS_REASON_HELP)
     .addHelpText(
       'after',
       '\nExample: dm query sql "SELECT zip, COUNT(*) AS homes FROM properties WITHIN COUNTY 48453 WHERE is_vacant_home = true GROUP BY zip ORDER BY homes DESC LIMIT 25" --json'

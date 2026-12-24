@@ -1173,7 +1173,7 @@ dm lists export list_abc123 --fields "full_address,estimated_value,owner_name" -
 
 ### Query Commands
 
-Ask questions of property, people and company data in one line of text. For paid workspaces on DealMachine's newer property data; `dm account --json` shows `features.custom_query`. Counts and grouped counts are free. A query that returns records, or adds up a value, is quoted until you pass `--yes`.
+Ask questions of property, people and company data in one line of text. Running a query needs a plan with custom agent access, and no standard plan includes it today: [book a call with sales](https://book.dealmachine.com/sales/call). Add `--access-reason "..."` to tell the team what you want it for. `reference`, `schema` and `validate` work without it, for workspaces on DealMachine's newer property data. Counts and grouped counts are free. A query that returns records, or adds up a value, is quoted until you pass `--yes`.
 
 ```bash
 dm query reference --dataset properties --search equity

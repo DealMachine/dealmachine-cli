@@ -42,9 +42,9 @@ People export is available through the CLI.
 - `dealmachine_enrich_phone`
 - `dealmachine_enrich_name`
 
-### Custom Query (enabled accounts)
+### Custom Query (needs a plan with custom agent access)
 
-Available dynamically on the hosted MCP server when Custom Query is enabled on the account. Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) or load the MCP `custom-query` prompt.
+No standard plan includes it today. To ask for it, book a call with sales: https://book.dealmachine.com/sales/call. The MCP Tools show for accounts on DealMachine's newer property data either way; without the plan a query is refused with `custom_query_plan_required`. Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) or load the MCP `custom-query` prompt.
 
 - `dealmachine_query_reference`
 - `dealmachine_query_sql_validate`

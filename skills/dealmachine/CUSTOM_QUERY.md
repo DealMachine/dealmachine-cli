@@ -1,10 +1,19 @@
 # DealMachine Custom Query Skill (MCP)
 
+**Running a query needs a plan with custom agent access, and no standard plan includes it today.** To ask for it, the user books a call with sales: https://book.dealmachine.com/sales/call. The reference, the field catalog and the validator are open without it.
+
+When a query is refused with `custom_query_plan_required`, nothing ran and nothing was charged:
+
+1. Do not retry or reword it. Every query, count and estimate gets the same answer.
+2. Tell the user it needs that plan and give them the booking link.
+3. Offer what filters can do, and do it when it answers the question: the ordinary property, people and company searches count and return records that match a set of filters.
+4. Ask what they want Custom Query for. If they say, send the same query once more with `access_reason`: one sentence, up to 300 characters, without names, contact details or addresses. It is refused again, and the DealMachine team sees the reason.
+
 Use `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql` when your connected DealMachine MCP account exposes Custom Query tools. The text compiles to a structured query against DealMachine's serving engine; nothing runs as raw SQL.
 
 ## When to use Custom Query
 
-Use Custom Query when the user asks a question whose answer is a count, a grouped breakdown, a ranking, a comparison, an OR-across-filter count, a cross-dataset join, or a small custom-column record pull. For building reusable lists/exports or looking up one known address or person, prefer the standard search, list, or enrichment tools.
+Use Custom Query when the plan has it and the user asks a question whose answer is a count, a grouped breakdown, a ranking, a comparison, an OR-across-filter count, a cross-dataset join, or a small custom-column record pull. For building reusable lists/exports or looking up one known address or person, prefer the standard search, list, or enrichment tools.
 
 ## MCP workflow
 

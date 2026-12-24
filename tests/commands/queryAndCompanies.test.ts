@@ -57,6 +57,17 @@ describe('Custom Query and company Commands', () => {
     expect(asked()).toEqual(['/query/sql quote', '/query/sql records']);
   });
 
+  it('sends why the person wants Custom Query, and only when they say', async () => {
+    await run('query', 'sql', COUNT, '--access-reason', 'Rank ZIPs by tired landlords');
+    await run('query', 'run', '--body', '{"from":"properties"}', '--access-reason', 'Rank ZIPs');
+    await run('query', 'sql', COUNT);
+    expect(mockApiRequest.mock.calls.map(([, { body }]) => body.access_reason)).toEqual([
+      'Rank ZIPs by tired landlords',
+      'Rank ZIPs',
+      undefined,
+    ]);
+  });
+
   it('keeps --estimate-cost a quote even beside --yes', async () => {
     await run('companies', 'contacts', 'co_123', '--estimate-cost', '--yes');
     expect(asked()).toEqual(['/companies/co_123/contacts quote']);
