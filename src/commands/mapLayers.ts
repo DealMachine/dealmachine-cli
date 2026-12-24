@@ -5,7 +5,7 @@
  */
 
 import { existsSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 import chalk from 'chalk';
 
@@ -138,7 +138,7 @@ async function read<T>(
       describeError: (status, error) =>
         // The gate's own words; a layer or shape that is not there says so itself.
         status === 404 && error.error?.message === 'Not found'
-          ? { message: 'Map layers are not on for this account yet.' }
+          ? { message: 'Map layers are turned off right now. Try again later.' }
           : undefined,
     });
   } finally {
@@ -274,10 +274,13 @@ export async function mapExport(layerId: string, options: MapExportOptions): Pro
   if (!options.bounds) {
     fail(
       'Say which area your map shows with --bounds <west>,<south>,<east>,<north>.',
-      `Example: dm map export ${layerId} --bounds -82.5,27.9,-82.4,28`
+      `Example: dm map export ${layerId} --bounds -82.48,27.93,-82.44,27.97`
     );
   }
   if (options.sharp && !options.image) fail('--sharp goes with --image.');
+  if (options.width !== undefined && Number(options.width) < 64) fail('--width takes a whole number from 64 to 1280.');
+  // Said before anything is asked for, not after the wait.
+  if (options.out && !existsSync(dirname(resolve(options.out)))) fail(`There is no folder ${dirname(resolve(options.out))}.`);
   const response = await read<Response>(
     `/map/layers/${encodeURIComponent(layerId)}/${options.image ? 'image' : 'geojson'}`,
     {
@@ -293,7 +296,11 @@ export async function mapExport(layerId: string, options: MapExportOptions): Pro
   );
   const bytes = Buffer.from(await response.arrayBuffer());
   const made = options.image
-    ? { credit: response.headers.get('x-map-layer-credit') ?? '', shapes: null, has_more: false }
+    ? {
+        credit: response.headers.get('x-map-layer-credit') ?? '',
+        shapes: null,
+        has_more: response.headers.get('x-map-layer-has-more') === 'true',
+      }
     : (() => {
         const file = JSON.parse(bytes.toString('utf-8')) as { features: unknown[]; credit: string; has_more: boolean };
         return { credit: file.credit, shapes: file.features.length, has_more: file.has_more };

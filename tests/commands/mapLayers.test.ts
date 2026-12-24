@@ -64,7 +64,7 @@ describe('dm map layers', () => {
     await mapLayer('flood-zones', {});
     expect(printed.join('\n')).toContain('dm map at <lat>,<lng> --layers flood-zones');
     const { describeError } = mockApiRequest.mock.calls[0][1];
-    expect(describeError(404, { error: { code: 'not_found', message: 'Not found' } }).message).toMatch(/not on for this account/);
+    expect(describeError(404, { error: { code: 'not_found', message: 'Not found' } }).message).toMatch(/turned off right now/);
     expect(describeError(404, { error: { code: 'not_found', message: 'No map layer has that id.' } })).toBeUndefined();
   });
 
@@ -157,14 +157,14 @@ describe('dm map export', () => {
 
   it('saves an image, byte for byte', async () => {
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255]);
-    mockApiRequest.mockResolvedValue(new Response(png, { headers: { 'X-Map-Layer-Credit': 'US Geological Survey' } }));
+    mockApiRequest.mockResolvedValue(new Response(png, { headers: { 'X-Map-Layer-Credit': 'US Geological Survey', 'X-Map-Layer-Has-More': 'true' } }));
     const out = join(folder, 'terrain.png');
     await mapExport('terrain', { bounds: area, image: true, sharp: true, width: '800', out, json: true });
     expect(asked()).toContain('/map/layers/terrain/image?');
     expect(asked()).toContain('width=800&scale=2');
     expect(readFileSync(out)).toEqual(png);
     expect(mockPrintJson).toHaveBeenCalledWith({
-      data: { path: out, credit: 'US Geological Survey', shapes: null, has_more: false },
+      data: { path: out, credit: 'US Geological Survey', shapes: null, has_more: true },
     });
   });
 
@@ -172,6 +172,8 @@ describe('dm map export', () => {
     await expect(mapExport('flood-zones', {})).rejects.toThrow('exit 1');
     await expect(mapExport('flood-zones', { bounds: '1,2,3' })).rejects.toThrow('exit 1');
     await expect(mapExport('flood-zones', { bounds: area, sharp: true })).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: area, width: '10' })).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: area, out: join(folder, 'none', 'a.geojson') })).rejects.toThrow('exit 1');
     expect(mockApiRequest).not.toHaveBeenCalled();
   });
 });
