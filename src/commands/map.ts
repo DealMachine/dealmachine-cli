@@ -50,6 +50,7 @@ interface MapPictureResponse {
       lowest?: RegionValue[];
       categories?: Array<{ label: string; regions: number }>;
     } | null;
+    layers?: Array<{ id: string; name: string; publisher: string; shapes: number | null; has_more: boolean; problem: string | null }>;
     streets: boolean;
   };
 }
@@ -64,6 +65,7 @@ export interface MapPictureOptions {
   colorBy?: string;
   regions?: string;
   state?: string;
+  layer?: string[];
   pin?: string[];
   circle?: string;
   center?: string;
@@ -173,6 +175,7 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
     body.color_regions = { by: options.colorBy, regions, ...(options.state ? { state: options.state } : {}) };
   }
 
+  if (options.layer && options.layer.length > 0) body.layers = options.layer;
   if (options.pin && options.pin.length > 0) body.pins = options.pin.map(parsePin);
   if (options.circle) {
     const [latitude, longitude, miles] = numbers(options.circle, 3, '--circle', '<lat>,<lng>,<miles>');
@@ -203,7 +206,7 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
 
   if (Object.keys(body).every((key) => ['title', 'width', 'height', 'scale', 'map_style'].includes(key))) {
     fail(
-      'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --pin, --circle, --center with --zoom, or --bounds.',
+      'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --layer, --pin, --circle, --center with --zoom, or --bounds.',
       'Example: dm map picture --list <listId> --out tampa.png'
     );
   }
@@ -284,6 +287,10 @@ function describe(data: MapPictureResponse['data']): string[] {
       line += `, ${data.properties.without_location.toLocaleString()} have no location on file`;
     }
     lines.push(line);
+  }
+  for (const layer of data.layers ?? []) {
+    const drawn = layer.shapes === null ? 'drawn' : `${layer.shapes.toLocaleString()} drawn${layer.has_more ? ', and there are more' : ''}`;
+    lines.push(layer.problem ? chalk.yellow(layer.problem) : `${layer.name} (${layer.publisher}): ${drawn}`);
   }
   if (data.pins > 0) lines.push(`${data.pins} ${data.pins === 1 ? 'pin' : 'pins'}`);
   if (!data.streets) lines.push(chalk.yellow('The street map could not be loaded, so this is drawn on a plain background.'));

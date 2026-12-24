@@ -887,6 +887,9 @@ dm map picture --search '{"locations":[{"type":"zip_code","code":"33606"}],"filt
 # Pins and a three mile circle on satellite
 dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
 
+# Map layers around a place
+dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoom 13
+
 # For an agent: the saved file, what was drawn and the numbers
 dm map picture --list <listId> --json
 ```
@@ -900,6 +903,7 @@ dm map picture --list <listId> --json
 | `--color-by <measure>`           | `party`, `lean`, `absentee`, `vacant`, `high_equity` or `home_value`        |
 | `--regions <kind>`               | `county` (default), `zip` or `school`                                       |
 | `--state <state>`                | The state to color, such as `FL`. Needed for `zip` and `school`             |
+| `--layer <id>`                   | Draw a map layer by its id from `dm map layers`; repeat for more (up to 5) |
 | `--pin <lat,lng[,label]>`        | Add a pin; repeat for more (up to 25, 8 show their labels)                  |
 | `--circle <lat,lng,miles>`       | Draw a distance circle                                                      |
 | `--center <lat,lng>`             | Center the map here instead of fitting what is drawn (with `--zoom`)        |
@@ -919,6 +923,73 @@ dm map picture --list <listId> --json
 A search draws up to 5,000 of its matches and says how many it matched in all. `party` and
 `lean` come from people data and need premium filters. Map pictures are being
 released with Map layers; an account without them is told they are not on yet.
+
+#### `dm map layers [words...]`
+
+Find a map layer by plain words, or list every one: public layers such as flood zones, wetlands,
+schools, hospitals, power lines and transit, and DealMachine's own such as home value. Each has an
+id, one sentence on what it shows, who publishes it and what can be done with it. Reading layers
+spends no credits.
+
+```bash
+dm map layers flooding
+dm map layers --kind Transport
+dm map layer flood-zones
+```
+
+| Option           | Description                                                    |
+| ---------------- | -------------------------------------------------------------- |
+| `--kind <kind>`  | Only one kind, such as `Hazards`; the answer lists them all    |
+| `--page <n>`     | Page number (default: 1)                                       |
+| `--per-page <n>` | Layers a page, up to 100 (default: 25)                         |
+| `--json`         | Output as JSON                                                 |
+
+`dm map layer <layer_id>` shows one layer in full: how fresh it is, whether it is sensitive, and the
+Commands that use it.
+
+#### `dm map shapes <layer_id>`
+
+Read a layer's shapes with their names and facts, near a place (nearest first) or in an area. The
+answer comes from the layer's publisher at that moment, so a slow publisher can take several seconds.
+
+```bash
+dm map shapes hospitals --near 27.95,-82.46 --miles 3
+dm map shapes storms --near 32.78,-96.80 --miles 5 --from 2026-01-01
+
+# One shape, with the locations that search properties inside it or near it
+dm map shapes hospitals --shape <id> --within 1 --json
+```
+
+| Option                              | Description                                                         |
+| ----------------------------------- | ------------------------------------------------------------------- |
+| `--near <lat,lng>`                  | Look around this place                                              |
+| `--miles <n>`                       | How far around it (default: 1); 0 finds the areas the place is inside |
+| `--bounds <west,south,east,north>`  | Look in this area instead                                           |
+| `--name <words>`                    | Only shapes whose name holds these words                            |
+| `--from <date>`, `--to <date>`      | For a layer with dates, as `YYYY-MM-DD`                             |
+| `--limit <n>`                       | How many, up to 100 (default: 25)                                   |
+| `--geometry`                        | Add each shape's GeoJSON, with `--json`                             |
+| `--shape <id>`                      | Read one shape; its `data.locations` go in a search as `locations`  |
+| `--within <miles>`                  | With `--shape`: ground to add around it, up to 5 miles              |
+| `--json`                            | Output as JSON                                                      |
+
+#### `dm map at <lat,lng>`
+
+Read what up to 10 layers say at a place: the areas it is inside, the value there, or the points and
+lines near it, nearest first. A publisher that does not answer is named and the rest still answer.
+
+```bash
+dm map at 27.95,-82.46 --layers flood-zones,school-districts,hospitals
+```
+
+| Option           | Description                                                          |
+| ---------------- | -------------------------------------------------------------------- |
+| `--layers <ids>` | Layer ids separated by commas, up to 10                              |
+| `--miles <n>`    | How far around the place, up to 5 (default: what suits each layer)   |
+| `--json`         | Output as JSON                                                       |
+
+A layer marked sensitive says something about who lives in or near it, such as income, health care or
+tribal land. Do not use one to choose or leave out people for housing or credit.
 
 ---
 
