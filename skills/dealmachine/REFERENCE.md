@@ -71,7 +71,8 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 - `dm people search|count|get|ids|export`
 - `dm enrich address|latlng|apn|email|phone|name`
 - `dm comps`
-- `dm map picture` (a map saved as a PNG or an interactive page, with region numbers; no credits)
+- `dm map picture` (a map saved as a PNG or an interactive page, with region numbers and map layers; no credits)
+- `dm map layers|layer|at|shapes` (flood zones, schools, hospitals and other map layers: find one, read it at a place, list its shapes; no credits)
 - `dm addresses autocomplete|validate`
 - `dm phones dnc`
 

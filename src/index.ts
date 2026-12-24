@@ -57,6 +57,7 @@ import { addressesValidate } from './commands/addresses.js';
 import { licenseAdd, licenseList, licenseRemove } from './commands/dev.js';
 import { comps } from './commands/comps.js';
 import { mapPicture } from './commands/map.js';
+import { mapAt, mapLayer, mapLayers, mapShapes } from './commands/mapLayers.js';
 import {
   addressesAutocomplete,
   locationsSearch,
@@ -1083,11 +1084,11 @@ Examples:
 
 const mapCmd = program
   .command('map')
-  .description('Draw maps as pictures or interactive pages: properties, lists, searches, pins and regions colored by DealMachine data');
+  .description('Draw maps as pictures or interactive pages, and find and read map layers such as flood zones and schools');
 
 mapCmd
   .command('picture [property_ids...]')
-  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, pins, a circle or colored regions')
+  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, map layers, pins, a circle or colored regions')
   .option('--list <id>', 'Draw the properties on a property list (up to 5,000)')
   .option('--search <json>', 'Draw the properties a search matches (up to 5,000), the JSON dm properties count --body takes')
   .option('--search-file <path>', 'Read that search from a JSON file')
@@ -1095,6 +1096,7 @@ mapCmd
   .option('--color-by <measure>', 'Color regions by party, lean, absentee, vacant, high_equity or home_value')
   .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county)')
   .option('--state <state>', 'The state to color, such as FL. Needed for zip and school')
+  .option('--layer <id>', 'Draw a map layer, by its id from dm map layers; repeat for more (up to 5)', (value: string, all: string[] = []) => [...all, value])
   .option('--pin <lat,lng[,label]>', 'Add a pin; repeat for more (up to 25)', (value: string, all: string[] = []) => [...all, value])
   .option('--circle <lat,lng,miles>', 'Draw a distance circle')
   .option('--center <lat,lng>', 'Center the map here instead of fitting what is drawn (with --zoom)')
@@ -1128,10 +1130,80 @@ Examples:
   dm map picture --color-by absentee                       Every county in the country
   dm map picture --color-by vacant --regions school --state OH --html --png
   dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
+  dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoom 13
   dm map picture --list <listId> --json                     Saved file path, what was drawn and the numbers`
   )
   .action(async (propertyIds, options) => {
     await mapPicture(propertyIds || [], options);
+  });
+
+mapCmd
+  .command('layers [words...]')
+  .description('Find map layers by plain words, or list them all: flood zones, schools, wetlands, power lines and more')
+  .option('--kind <kind>', 'Only one kind, such as Hazards or Transport')
+  .option('--page <n>', 'Page number (default: 1)')
+  .option('--per-page <n>', 'Layers a page, up to 100 (default: 25)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm map layers flooding
+  dm map layers --kind Transport
+  dm map layers schools --json`
+  )
+  .action(async (words, options) => {
+    await mapLayers(words || [], options);
+  });
+
+mapCmd
+  .command('layer <layer_id>')
+  .description('Show one map layer: what it shows, who publishes it, how fresh it is and what you can do with it')
+  .option('--json', 'Output as JSON')
+  .action(async (layerId, options) => {
+    await mapLayer(layerId, options);
+  });
+
+mapCmd
+  .command('shapes <layer_id>')
+  .description("Read a map layer's shapes near a place or in an area, or one shape to search properties with")
+  .option('--near <lat,lng>', 'Look around this place, nearest first')
+  .option('--miles <n>', 'How far around --near (default: 1); 0 finds the areas the place is inside')
+  .option('--bounds <west,south,east,north>', 'Look in this area instead')
+  .option('--name <words>', 'Only shapes whose name holds these words')
+  .option('--from <date>', 'For a layer with dates: from this day on, as YYYY-MM-DD')
+  .option('--to <date>', 'For a layer with dates: up to and including this day')
+  .option('--limit <n>', 'How many, up to 100 (default: 25)')
+  .option('--geometry', "Add each shape's GeoJSON, with --json")
+  .option('--shape <id>', 'Read one shape, with the locations a property search takes')
+  .option('--within <miles>', 'With --shape: ground to add around it, up to 5 miles')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Examples:
+  dm map shapes hospitals --near 27.95,-82.46 --miles 3
+  dm map shapes storms --near 32.78,-96.80 --miles 5 --from 2026-01-01
+  dm map shapes hospitals --shape 1234 --within 1 --json`
+  )
+  .action(async (layerId, options) => {
+    await mapShapes(layerId, options);
+  });
+
+mapCmd
+  .command('at <lat,lng>')
+  .description('Read what map layers say at a place: the areas it is in, the value there, or what is near it')
+  .option('--layers <ids>', 'Layer ids separated by commas, up to 10')
+  .option('--miles <n>', 'How far around the place to look, up to 5 (default: what suits each layer)')
+  .option('--json', 'Output as JSON')
+  .addHelpText(
+    'after',
+    `
+Example:
+  dm map at 27.95,-82.46 --layers flood-zones,school-districts,hospitals`
+  )
+  .action(async (place, options) => {
+    await mapAt(place, options);
   });
 
 // ============================================================================
