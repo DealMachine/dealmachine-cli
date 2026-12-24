@@ -495,7 +495,7 @@ Accounts on the newer property data have filters in a "Map layers" group. They a
 - 5 miles is the farthest, and a search takes at most 5 of these. If someone asks for more, tell them the limit; never lower it silently. "Near" with no number means 1 mile: say so.
 - A distance on properties or people needs a location. Distance is a straight line, not driving time.
 - In a query, write them in the condition: `WHERE miles_to_airport <= 2 OR in_new_opportunity_zone = true`.
-- Hospitals, schools, senior care, prisons, mobile home parks and assisted housing cannot be used to find people. Do not work around that; search properties instead, with the owners as contacts (`contact_audience` of `owners`, `owners_and_family` or `none`). Residents and renters are refused.
+- Hospitals, schools, colleges, senior care, prisons, mobile home parks, assisted housing and Qualified Census Tracts cannot be used to find people. Do not work around that; search properties instead, without `anchor` set to `people`, with the owners as contacts (`contact_audience` of `owners`, `owners_and_family` or `none`). Residents and renters are refused.
 - They cost nothing extra: counts are free and records cost what the same search costs without them.
 - "New" Opportunity Zones start in 2027. They are not the zones in force today.
 
