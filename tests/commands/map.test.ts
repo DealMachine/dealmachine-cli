@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -114,6 +114,41 @@ describe('dm map picture', () => {
     expect(exits(() => mapPictureRequest([], { search: 'zip 33606' }))).toContain('--search is not JSON');
     expect(exits(() => mapPictureRequest([], { search: '[1]' }))).toContain('A search is a JSON object');
     expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
+  it('maps a file of the person\'s own numbers in 3D and names the rows that matched nothing', async () => {
+    const file = join(dir, 'signups.csv');
+    writeFileSync(file, 'state,Signups\nCalifornia,"1,200"\nTexas,900\nNowhere,3\n');
+    mockApiRequest.mockResolvedValueOnce({
+      data: {
+        image: { mime_type: 'image/png', base64: PNG.toString('base64'), width: 2048, height: 1280 },
+        title: 'Signups by state',
+        properties: { requested: 0, drawn: 0, without_location: 0 },
+        pins: 0,
+        regions: { name: 'Signups by state', colored: 2, covers: '2 states', key: {}, matched: 2, unmatched: { count: 1, examples: ['Nowhere'] } },
+        places: null,
+        columns: null,
+        map_style: 'blank',
+        streets: true,
+      },
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await mapPicture([], { values: file, turn: '-30', style: 'blank', out: join(dir, 'us.png') });
+    expect(mockApiRequest.mock.calls[0][1].body).toEqual({
+      region_values: { label: 'Signups', regions: 'state', values: [{ region: 'California', value: 1200 }, { region: 'Texas', value: 900 }, { region: 'Nowhere', value: 3 }] },
+      map_style: 'blank',
+      three_d: true,
+      turn: -30,
+      formats: ['png'],
+    });
+    expect(log.mock.calls.map((call) => call.join(' ')).join('\n')).toContain('1 row names no region that could be found: Nowhere');
+
+    expect(exits(() => mapPictureRequest([], { values: file, colorBy: 'vacant' }))).toContain('not both');
+    expect(exits(() => mapPictureRequest([], { values: join(dir, 'gone.csv') }))).toContain('Could not read');
+    expect(exits(() => mapPictureRequest([], { '3d': true }))).toContain('Say what to draw');
+    expect(exits(() => mapPictureRequest(['prop_1'], { tilt: '90' }))).toContain('--tilt takes a number from 0 to 75');
+    expect(exits(() => mapPictureRequest(['prop_1'], { style: 'moon' }))).toContain('--style takes one of');
+    expect(exits(() => mapPictureRequest(['prop_1'], { label: 'Deals' }))).toContain('--values file');
   });
 
   it('never writes over an earlier picture unless --out names it', () => {

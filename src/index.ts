@@ -1086,14 +1086,20 @@ const mapCmd = program
 
 mapCmd
   .command('picture [property_ids...]')
-  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, map layers, pins, a circle or colored regions')
+  .description('Save a map as a PNG, an interactive HTML page or both, with properties, a list, a search, your own numbers, map layers, pins, a circle or colored regions, flat or in 3D')
   .option('--list <id>', 'Draw the properties on a property list (up to 5,000)')
   .option('--search <json>', 'Draw the properties a search matches (up to 5,000), the JSON dm properties count --body takes')
   .option('--search-file <path>', 'Read that search from a JSON file')
   .option('--saved-search <id>', 'Draw the properties a saved search matches (see dm saved-searches list)')
   .option('--color-by <measure>', 'Color regions by party, lean, absentee, vacant, high_equity or home_value')
-  .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county)')
+  .option('--regions <kind>', 'Which regions to color: county, zip or school (default: county); state and city too with --values')
   .option('--state <state>', 'The state to color, such as FL. Needed for zip and school')
+  .option('--values <file>', 'Map your own numbers from a CSV or JSON file, by place or by region')
+  .option('--label <text>', 'What the numbers in --values are, for the key (default: the column name)')
+  .option('--format <kind>', 'How the numbers in --values are written: number, percent or money (default: as the file has them)')
+  .option('--3d', 'Tilt the map and stand the data up')
+  .option('--tilt <degrees>', 'In 3D, from 0 (straight down) to 75 (nearly level); default 52')
+  .option('--turn <degrees>', 'In 3D, from -180 to 180; default -18')
   .option('--layer <id>', 'Draw a map layer, by its id from dm map layers; repeat for more (up to 5)', (value: string, all: string[] = []) => [...all, value])
   .option('--pin <lat,lng[,label]>', 'Add a pin; repeat for more (up to 25)', (value: string, all: string[] = []) => [...all, value])
   .option('--circle <lat,lng,miles>', 'Draw a distance circle')
@@ -1104,7 +1110,7 @@ mapCmd
   .option('--width <px>', 'Width from 320 to 1280 (default: 1024)')
   .option('--height <px>', 'Height from 320 to 1280 (default: 640)')
   .option('--scale <1|2>', 'Pixel density; 2 (the default) is sharp on a high-resolution screen')
-  .option('--style <style>', 'streets (default) or satellite')
+  .option('--style <style>', 'streets (default), satellite, land (only the country or state, no water or roads) or blank (only the data)')
   .option('--html', 'Save an interactive page you open in a browser: zoom, hover a region for its numbers, and a table of every region')
   .option('--png', 'Save the PNG too when --html is given')
   .option('-o, --out <path>', 'Where to save it (default: map.png or map.html, then map-2 and on if taken)')
@@ -1119,6 +1125,13 @@ It reads where things are and spends no credits. Party and lean need premium fil
 Colored regions come back with their numbers: the highest and lowest, or how many each
 category leads. --json has the ten highest and lowest; the page has every region.
 
+--values reads a header row and one number a row. Say where each row is with a column named
+state, county, city, zip or school, or with latitude and longitude. The number goes in a
+column named value, or in the only other column, whose name becomes the label.
+
+--3d stands up your own places, else properties gathered into columns, else the colored
+regions. A 3D map of a state or more is drawn on its land alone unless --style says otherwise.
+
 Examples:
   dm map picture --list <listId> --title "Absentee, high equity" --open
   dm map picture prop_12345 prop_67890 --out comps.png
@@ -1129,6 +1142,9 @@ Examples:
   dm map picture --color-by vacant --regions school --state OH --html --png
   dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
   dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoom 13
+  dm map picture --color-by home_value --3d --html --open   The country in 3D, to turn by hand
+  dm map picture --values signups-by-state.csv --style blank
+  dm map picture --values deals.csv --label "Deal profit" --format money --3d
   dm map picture --list <listId> --json                     Saved file path, what was drawn and the numbers`
   )
   .action(async (propertyIds, options) => {

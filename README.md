@@ -856,7 +856,8 @@ Output includes subject property details, value estimation with confidence inter
 
 Draw a map and save it as a PNG, an interactive HTML page or both: properties, a property list or
 the matches of a search as dots, pins with labels, a distance circle, or counties, ZIP codes or
-school districts colored by DealMachine data. It reads where things are and spends no credits. Use
+school districts colored by DealMachine data or your own numbers, flat or in 3D. It reads where
+things are and spends no credits. Use
 it to show someone a map when they are chatting with an agent and not looking at the app; an agent
 that can read images can open the saved PNG.
 
@@ -890,6 +891,15 @@ dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --s
 # Map layers around a place
 dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoom 13
 
+# The country in 3D, as a page you turn by hand
+dm map picture --color-by home_value --3d --html --open
+
+# Your own numbers by state, on a blank background
+dm map picture --values signups-by-state.csv --style blank
+
+# Your own numbers at places, as columns
+dm map picture --values deals.csv --label "Deal profit" --format money --3d
+
 # For an agent: the saved file, what was drawn and the numbers
 dm map picture --list <listId> --json
 ```
@@ -901,8 +911,13 @@ dm map picture --list <listId> --json
 | `--search-file <path>`           | Read that search from a JSON file                                           |
 | `--saved-search <id>`            | Draw the properties a saved search matches                                  |
 | `--color-by <measure>`           | `party`, `lean`, `absentee`, `vacant`, `high_equity` or `home_value`        |
-| `--regions <kind>`               | `county` (default), `zip` or `school`                                       |
+| `--regions <kind>`               | `county` (default), `zip` or `school`; `state` and `city` too with `--values` |
 | `--state <state>`                | The state to color, such as `FL`. Needed for `zip` and `school`             |
+| `--values <file>`                | Map your own numbers from a CSV or JSON file, by place or by region         |
+| `--label <text>`                 | What those numbers are, for the key (default: the column's name)            |
+| `--format <kind>`                | How they are written: `number`, `percent` or `money` (default: as the file has them) |
+| `--3d`                           | Tilt the map and stand the data up                                          |
+| `--tilt <degrees>`, `--turn <degrees>` | In 3D: tilt from 0 (straight down) to 75, default 52; turn from -180 to 180, default -18 |
 | `--layer <id>`                   | Draw a map layer by its id from `dm map layers`; repeat for more (up to 5) |
 | `--pin <lat,lng[,label]>`        | Add a pin; repeat for more (up to 25, 8 show their labels)                  |
 | `--circle <lat,lng,miles>`       | Draw a distance circle                                                      |
@@ -912,13 +927,24 @@ dm map picture --list <listId> --json
 | `--title <text>`                 | Title for the card in the top left (defaults to the colored regions' name)  |
 | `--width <px>`, `--height <px>`  | From 320 to 1280 (default: 1024 by 640)                                     |
 | `--scale <1\|2>`                 | Pixel density; 2 (the default) is sharp on a high-resolution screen         |
-| `--style <style>`                | `streets` (default) or `satellite`                                          |
+| `--style <style>`                | `streets` (default), `satellite`, `land` (only the country or state, with no water or roads) or `blank` (only the data) |
 | `--html`                         | Save the interactive page in place of the PNG                               |
 | `--png`                          | With `--html`, save the PNG too, under the same name                        |
 | `-o, --out <path>`               | Where to save it (default: `map.png` or `map.html`, then `map-2` and on when taken) |
 | `--open`                         | Open what was saved, the page when there is one                             |
 | `--body <json>`, `-f <path>`     | Send a request body as written instead of the flags                         |
 | `--json`                         | Output as JSON, with the saved `file` and `files` paths in place of the picture and page |
+
+A `--values` file has a header row and one number a row. Say where each row is with a column named
+`state`, `county`, `city`, `zip` or `school`, or with `latitude` and `longitude` (and a `name`, if
+they have one). The number goes in a column named `value`, or in the only other column. A `state`
+column beside counties or cities says which state each is in. Words in place of numbers color
+regions by category. Up to 5,000 regions or 2,000 places; rows that match no region are listed.
+
+In 3D, one thing stands up: your own places, else properties gathered into columns, else the
+colored regions, as tall as their values. Everything else lies flat on the map, so a map layer is
+hidden under regions that stand on it. A 3D map of a state or more is drawn on its land alone
+unless `--style` says otherwise.
 
 A search draws up to 5,000 of its matches and says how many it matched in all. `party` and
 `lean` come from people data and need premium filters. Map pictures are being
