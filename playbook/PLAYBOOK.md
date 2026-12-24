@@ -478,6 +478,27 @@ Ask if they want to:
 
 **When unsure about a filter:** Run `dm filters --source-type properties --search "<keyword>" --json` to find matching filters. Always verify the filter exists before using it.
 
+### Near a Place or Inside a Zone (Map Layer Filters)
+
+Accounts on the newer property data have filters in a "Map layers" group. They answer "within a mile of a hospital" or "in a new Opportunity Zone", and stack with every other filter.
+
+1. Search the filter list for the place in plain words: `dm filters --source-type properties --search "hospital" --json`, or the filters tool with the same search. If nothing from the "Map layers" group comes back, there is no such filter for this account or this place. Say so; never guess an id or swap in a ZIP.
+2. Use the id exactly as listed.
+
+| User Says | Filter |
+| --------- | ------ |
+| "within half a mile of a hospital" | `{"filter_id": "miles_to_hospital", "operator": "less_than_or_equal", "value": 0.5}` |
+| "at least 2 miles from a landfill" | `{"filter_id": "miles_to_landfill", "operator": "greater_than", "value": 2}` |
+| "1 to 3 miles from an airport" | `{"filter_id": "miles_to_airport", "operator": "range", "value": {"min": 1, "max": 3}}` |
+| "in a new Opportunity Zone" | `{"filter_id": "in_new_opportunity_zone", "operator": "is_boolean", "value": true}` |
+
+- 5 miles is the farthest, and a search takes at most 5 of these. If someone asks for more, tell them the limit; never lower it silently. "Near" with no number means 1 mile: say so.
+- A distance on properties or people needs a location. Distance is a straight line, not driving time.
+- In a query, write them in the condition: `WHERE miles_to_airport <= 2 OR in_new_opportunity_zone = true`.
+- Hospitals, schools, senior care, prisons, mobile home parks and assisted housing cannot be used to find people. Do not work around that; search properties instead, with the owners as contacts (`contact_audience` of `owners`, `owners_and_family` or `none`). Residents and renters are refused.
+- They cost nothing extra: counts are free and records cost what the same search costs without them.
+- "New" Opportunity Zones start in 2027. They are not the zones in force today.
+
 ### Contact Audience Selection
 
 | User Says                           | Audience            |
