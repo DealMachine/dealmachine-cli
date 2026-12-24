@@ -307,7 +307,8 @@ export async function mapPicture(propertyIds: string[], options: MapPictureOptio
     method: 'POST',
     body,
     describeError: (status, error) => {
-      if (status === 404 && error.error?.code === 'not_found') {
+      // The gate's own words; a layer id nobody has is named by the API and says so itself.
+      if (status === 404 && error.error?.message === 'Not found') {
         return { message: 'Map pictures are not on for this account yet.' };
       }
       return undefined;

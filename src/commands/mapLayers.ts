@@ -82,6 +82,30 @@ function numbers(value: string, names: string[], flag: string): Record<string, s
   return Object.fromEntries(names.map((name, index) => [name, parts[index]]));
 }
 
+/** Stops when an option was given that this way of reading does not take, rather than dropping it. */
+function refuseUnused(options: MapShapesOptions, unused: Array<keyof MapShapesOptions>, way: string): void {
+  const given = unused.filter((key) => options[key] !== undefined);
+  if (given.length > 0) fail(`${given.map((key) => `--${key}`).join(', ')} cannot be used with ${way}.`);
+}
+
+/** A whole number in range, checked here so the answer is a sentence. */
+function whole(value: string | undefined, flag: string, most?: number): string | undefined {
+  if (value === undefined) return undefined;
+  const given = Number(value);
+  if (!Number.isInteger(given) || given < 1 || (most !== undefined && given > most)) {
+    fail(`${flag} takes a whole number from 1${most === undefined ? ' up' : ` to ${most}`}.`);
+  }
+  return String(given);
+}
+
+/** A distance in miles, 0 included. */
+function distance(value: string | undefined, flag: string, most: number): string | undefined {
+  if (value === undefined) return undefined;
+  const given = Number(value);
+  if (value.trim() === '' || !Number.isFinite(given) || given < 0 || given > most) fail(`${flag} takes miles, from 0 to ${most}.`);
+  return String(given);
+}
+
 async function read<T>(path: string, query: Record<string, string | undefined> = {}): Promise<T> {
   const given = Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined);
   const search = new URLSearchParams(given).toString();
@@ -125,8 +149,8 @@ export async function mapLayers(words: string[], options: MapLayersOptions): Pro
   }>('/map/layers', {
     q: words.join(' ').trim() || undefined,
     kind: options.kind,
-    page: options.page,
-    per_page: options.perPage,
+    page: whole(options.page, '--page'),
+    per_page: whole(options.perPage, '--per-page', 100),
   });
   if (options.json) return printJson(found);
 
@@ -172,32 +196,33 @@ function printShapes(shapes: MapShape[], indent = '  '): void {
 export async function mapShapes(layerId: string, options: MapShapesOptions): Promise<void> {
   const path = `/map/layers/${encodeURIComponent(layerId)}/shapes`;
   if (options.shape !== undefined) {
-    if (options.near || options.bounds) fail('Use --shape alone, or --near or --bounds to find shapes.');
+    refuseUnused(options, ['near', 'bounds', 'miles', 'name', 'from', 'to', 'limit'], '--shape');
     const one = await read<{
       layer: LayerName;
       data: MapShape & { within_miles: number; locations: unknown[]; parts_left_out: number };
-    }>(`${path}/${encodeURIComponent(options.shape)}`, { within_miles: options.within });
+    }>(`${path}/${encodeURIComponent(options.shape)}`, { within_miles: distance(options.within, '--within', 5) });
     if (options.json) return printJson(one);
     printShapes([one.data], '');
     console.log(chalk.dim(`${one.data.locations.length} search ${one.data.locations.length === 1 ? 'place' : 'places'} with ${one.data.within_miles} miles around it. Add --json for data.locations, which dm properties count --body takes as "locations".`));
     return;
   }
-  if (options.within) fail('--within goes with --shape.');
+  if (options.within !== undefined) fail('--within goes with --shape.');
   if (Boolean(options.near) === Boolean(options.bounds)) {
     fail(
       'Say where to look: --near <lat>,<lng> or --bounds <west>,<south>,<east>,<north>.',
       `Example: dm map shapes ${layerId} --near 27.95,-82.46 --miles 3`
     );
   }
+  if (options.bounds) refuseUnused(options, ['miles'], '--bounds');
   const where = options.near
-    ? { ...numbers(options.near, ['latitude', 'longitude'], '--near'), miles: options.miles ?? '1' }
+    ? { ...numbers(options.near, ['latitude', 'longitude'], '--near'), miles: distance(options.miles, '--miles', 100) ?? '1' }
     : numbers(options.bounds as string, ['west', 'south', 'east', 'north'], '--bounds');
   const found = await read<{ layer: LayerName; data: MapShape[]; has_more: boolean }>(path, {
     ...where,
     name: options.name,
     from: options.from,
     to: options.to,
-    limit: options.limit,
+    limit: whole(options.limit, '--limit', 100),
     geometry: options.geometry ? 'true' : undefined,
   });
   if (options.json) return printJson(found);
@@ -217,7 +242,7 @@ export async function mapAt(place: string, options: MapAtOptions): Promise<void>
   }>('/map/at', {
     ...numbers(place, ['latitude', 'longitude'], 'The place'),
     layers: options.layers,
-    miles: options.miles,
+    miles: distance(options.miles, '--miles', 5),
   });
   if (options.json) return printJson(found);
   for (const answer of found.data) {

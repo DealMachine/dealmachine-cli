@@ -129,6 +129,8 @@ describe('dm map picture', () => {
       message: 'Map pictures are not on for this account yet.',
     });
     expect(describe(422, { error: { code: 'nothing_to_draw' } })).toBeUndefined();
+    // A mistyped layer is not the gate: the API's own sentence names it.
+    expect(describe(404, { error: { code: 'not_found', message: 'No map layer has the id flood-zone.' } })).toBeUndefined();
   });
 
   it('maps a saved search as an interactive page and lists the highest and lowest regions', async () => {

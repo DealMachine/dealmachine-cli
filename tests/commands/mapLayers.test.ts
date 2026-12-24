@@ -99,6 +99,27 @@ describe('dm map layers', () => {
     expect(mockApiRequest).not.toHaveBeenCalled();
   });
 
+  it('refuses an option it would have ignored, and a number out of range, in a sentence', async () => {
+    const near = '27.95,-82.46';
+    for (const [ask, says] of [
+      [() => mapShapes('hospitals', { shape: '7', near }), '--near cannot be used with --shape'],
+      [() => mapShapes('hospitals', { shape: '7', name: 'Mercy', limit: '5' }), '--name, --limit cannot be used with --shape'],
+      [() => mapShapes('hospitals', { bounds: '1,2,3,4', miles: '3' }), '--miles cannot be used with --bounds'],
+      [() => mapShapes('hospitals', { near, within: '1' }), '--within goes with --shape'],
+      [() => mapShapes('hospitals', { near, limit: '500' }), '--limit takes a whole number from 1 to 100'],
+      [() => mapShapes('hospitals', { near, miles: '' }), '--miles takes miles, from 0 to 100'],
+      [() => mapShapes('hospitals', { shape: '7', within: '9' }), '--within takes miles, from 0 to 5'],
+      [() => mapAt(near, { layers: 'hospitals', miles: 'far' }), '--miles takes miles, from 0 to 5'],
+      [() => mapLayers([], { page: '0' }), '--page takes a whole number from 1 up'],
+      [() => mapLayers([], { perPage: '101' }), '--per-page takes a whole number from 1 to 100'],
+    ] as Array<[() => Promise<void>, string]>) {
+      printed = [];
+      await expect(ask()).rejects.toThrow('exit 1');
+      expect(printed.join('\n')).toContain(says);
+    }
+    expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
   it('draws layers on a map picture', () => {
     expect(mapPictureRequest([], { layer: ['flood-zones', 'hospitals'], center: '27.95,-82.46', zoom: '13' })).toEqual({
       layers: ['flood-zones', 'hospitals'],
