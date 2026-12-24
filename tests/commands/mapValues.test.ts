@@ -24,6 +24,14 @@ describe('a CSV of numbers', () => {
     // A county is found in the state beside it, and ZIP codes keep their zeros.
     expect(regions('County,State,Value\nMarion,IN,28.4%').values).toEqual([{ region: 'Marion, IN', value: 28.4 }]);
     expect(regions('zip,state,value\n02139,MA,5').values).toEqual([{ region: '02139', value: 5 }]);
+    // The state may come first: it still only says where each row is.
+    expect(regions('state,zip,value\nFL,33606,5\nFL,33607,6')).toMatchObject({ regions: 'zip', values: [{ region: '33606' }, { region: '33607' }] });
+    expect(regions('state,county,value\nIN,Marion,1')).toMatchObject({ regions: 'county', values: [{ region: 'Marion, IN' }] });
+    expect(regions('state,city,Signups\nFL,Tampa,1')).toMatchObject({ label: 'Signups', regions: 'city', values: [{ region: 'Tampa, FL' }] });
+    // --regions says which column is read.
+    expect(regions('city,state,zip,value\nTampa,FL,33606,5', { regions: 'zip' }).values).toEqual([{ region: '33606', value: 5 }]);
+    expect(regions('city,state,zip,value\nTampa,FL,33606,5', { regions: 'city' }).values).toEqual([{ region: 'Tampa, FL', value: 5 }]);
+    expect(regions(`state,${'Leads '.repeat(20)}\nIN,1`).label.length).toBeLessThanOrEqual(60);
     // Said on the command line, the words win over the file's.
     expect(regions('region,value\nMarion,1', { regions: 'county', state: 'IN', label: 'Offices', format: 'number' })).toEqual({
       label: 'Offices', format: 'number', regions: 'county', state: 'IN', values: [{ region: 'Marion', value: 1 }],

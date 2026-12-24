@@ -115,7 +115,13 @@ export function mapValues(
   const latitude = column(LATITUDE);
   const longitude = column(LONGITUDE);
   const isPlaces = Boolean(latitude && longitude);
-  const region = isPlaces ? undefined : (column(['region']) ?? column(Object.keys(REGION_COLUMNS)));
+  // The regions asked for with --regions, else the smallest kind there is: a state column beside a
+  // county, a city or a ZIP code only says where each one is.
+  const kinds = options.regions ? [options.regions] : ['zip', 'school', 'city', 'county', 'state'];
+  const named = kinds
+    .map((kind) => column(Object.keys(REGION_COLUMNS).filter((name) => REGION_COLUMNS[name] === kind)))
+    .find(Boolean);
+  const region = isPlaces ? undefined : (named ?? column(['region']));
   if (!isPlaces && !region) {
     throw new MapValuesProblem(
       `Say where each row is: a column named state, county, city, zip or school (or region, with --regions), or latitude and longitude. The file has ${list(columns)}.`
@@ -124,7 +130,9 @@ export function mapValues(
   // A state column beside counties or cities says which state each is in.
   const beside = region && region.trim().toLowerCase() !== 'state' ? column(['state']) : undefined;
   const name = isPlaces ? column(NAME) : undefined;
-  const others = columns.filter((one) => ![latitude, longitude, region, beside, name].includes(one));
+  const others = columns.filter(
+    (one) => ![latitude, longitude, region, beside, name].includes(one) && !(one.trim().toLowerCase() in REGION_COLUMNS)
+  );
   const measured = column(['value']) ?? (others.length === 1 ? others[0] : undefined);
   if (!measured) {
     throw new MapValuesProblem(
@@ -139,7 +147,9 @@ export function mapValues(
   if (given.length === 0) throw new MapValuesProblem(`Every row's "${measured}" is empty.`);
   const written = new Set(given.map(({ format }) => format));
   const format = options.format ?? (written.size === 1 ? [...written][0] : undefined);
-  const label = options.label ?? (measured.trim().toLowerCase() === 'value' ? 'Value' : measured.trim());
+  // The API takes a label of up to 60 characters; a long column name is cut to fit the key.
+  const label =
+    options.label ?? (measured.trim().toLowerCase() === 'value' ? 'Value' : measured.trim().slice(0, 60).trim());
   const head = { label, ...(format ? { format } : {}) };
 
   if (latitude && longitude) {
@@ -166,9 +176,9 @@ export function mapValues(
     throw new MapValuesProblem(`"${words[0].value}" is not a number, but other values are. Empty the cell or fix it.`);
   }
   const values = given.flatMap(({ row, value }) => {
-    const named = String(row[region as string] ?? '').trim();
+    const words = String(row[region as string] ?? '').trim();
     const inState = beside ? String(row[beside] ?? '').trim() : '';
-    return named ? [{ region: inState && regions !== 'zip' ? `${named}, ${inState}` : named, value }] : [];
+    return words ? [{ region: inState && regions !== 'zip' ? `${words}, ${inState}` : words, value }] : [];
   });
   if (values.length === 0) throw new MapValuesProblem(`Every row's "${region}" is empty.`);
   return {
