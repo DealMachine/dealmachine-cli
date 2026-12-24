@@ -151,6 +151,33 @@ describe('dm map picture', () => {
     expect(exits(() => mapPictureRequest(['prop_1'], { label: 'Deals' }))).toContain('--values file');
   });
 
+  it('stands the real buildings up, and says how many and whose they are', async () => {
+    mockApiRequest.mockResolvedValueOnce({
+      data: {
+        image: { mime_type: 'image/png', base64: PNG.toString('base64'), width: 2048, height: 1280 },
+        title: null,
+        properties: { requested: 1, drawn: 1, without_location: 0 },
+        pins: 0,
+        regions: null,
+        buildings: { drawn: 224, holding: 1, estimated: 20, credit: 'Buildings: USA Structures.' },
+        streets: true,
+      },
+    });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await mapPicture(['prop_1'], { buildings: true, tilt: '60', out: join(dir, 'house.png') });
+    expect(mockApiRequest.mock.calls[0][1].body).toEqual({
+      property_ids: ['prop_1'],
+      three_d: true,
+      buildings: true,
+      tilt: 60,
+      formats: ['png'],
+    });
+    const text = log.mock.calls.map((call) => call.join(' ')).join('\n');
+    expect(text).toContain('224 buildings, 1 in color, 20 at a usual height, with none on record');
+    expect(text).toContain('Buildings: USA Structures.');
+    expect(exits(() => mapPictureRequest([], { buildings: true }))).toContain('Say what to draw');
+  });
+
   it('never writes over an earlier picture unless --out names it', () => {
     const taken = new Set([join(process.cwd(), 'map.png'), join(process.cwd(), 'map-2.png')]);
     expect(pictureFileName(undefined, (path) => taken.has(path))).toBe(join(process.cwd(), 'map-3.png'));

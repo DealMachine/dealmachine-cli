@@ -298,7 +298,7 @@ to `dm enrich name --city <place-id>`.
 5. Coloring by `party` or `lean` needs premium filters; a 403 `premium_filters_required` means offer the other measures or an upgrade.
 6. For what is around a place (flood zones, wetlands, schools, hospitals, power lines, transit and more), find the layer's id with `dm map layers <words> --json`, then draw it with `dm map picture --layer <id>`, read it with `dm map at <lat>,<lng> --layers <ids> --json`, or list its shapes with `dm map shapes <id> --near <lat>,<lng> --miles 3 --json`. To count or search properties by one shape, send `data.locations` from `dm map shapes <id> --shape <shape_id> --within <miles> --json` as `locations`. Name the publisher when you give a layer's facts. Never use a layer marked `sensitive` to choose or leave out people for housing or credit.
 7. To map numbers the person has, or ones you worked out, write them to a CSV and pass `--values <file>`: one column named `state`, `county`, `city`, `zip` or `school` (or `latitude` and `longitude`), and one column of numbers. Tell them about any row in `regions.unmatched`; it is not on the map.
-8. Add `--3d` when they ask for 3D or want differences to stand out, with `--html --open` so they can turn it. Pick the background with `--style`: `land` for just the country or state with no water or roads, `blank` for only the data. Do not stand regions up when a map layer has to be seen under them; it is hidden.
+8. Add `--3d` when they ask for 3D or want differences to stand out, with `--html --open` so they can turn it. Pick the background with `--style`: `land` for just the country or state with no water or roads, `blank` for only the data. Do not stand regions up when a map layer has to be seen under them; it is hidden. For one address or a few near each other, add `--buildings` to stand the real buildings up with theirs in color; it works for an area up to about a mile across.
 9. When they are building a map of their own (a website, an app), save a layer for it with `dm map export <id> --bounds <west>,<south>,<east>,<north> --json` (GeoJSON with colors, or `--image` for a see-through picture). For a map people pan, have their server call `GET /v1/map/layers/<id>/geojson` or `/image` for each view, and never put the API key in the page. Show `credit` beside the map.
    **Examples:**
 
@@ -310,6 +310,7 @@ to `dm enrich name --city <place-id>`.
 - "Is this address in a flood zone?" → enrich the address for its coordinates → `dm map at <lat>,<lng> --layers flood-zones --json`
 - "Show hospitals and transit stops around downtown Tampa" → `dm map picture --layer hospitals --layer transit-stops --center 27.95,-82.46 --zoom 13 --json`
 - "Show home values across the country in 3D" → `dm map picture --color-by home_value --3d --html --open --json`
+- "Show this house in 3D with the buildings around it" → `dm map picture prop_12345 --buildings --html --open --json`
 - "Map my signups by state, no background" → save them as `state,Signups` rows → `dm map picture --values signups.csv --style blank --json`
 - "Draw a 3 mile circle around 27.95, -82.46" → `dm map picture --circle 27.95,-82.46,3 --pin 27.95,-82.46,"Subject" --json`
 
@@ -581,6 +582,7 @@ Always run the free count first and confirm before large exports.
 | "map my saved search"                         | `dm map picture --saved-search <id> --json`                              |
 | "map my own numbers"                          | `dm map picture --values <file.csv> --json`                              |
 | "make it 3D"                                  | add `--3d` (and `--html --open` to turn it by hand)                      |
+| "this address in 3D with its buildings"       | `dm map picture prop_111 --buildings --html --open --json`               |
 | "just the US, no oceans" / "no background"    | add `--style land` / `--style blank`                                     |
 | "what map layers do you have for flooding"    | `dm map layers flooding --json`                                          |
 | "what schools are near here"                  | `dm map shapes public-schools --near <lat>,<lng> --miles 3 --json`       |
