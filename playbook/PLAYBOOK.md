@@ -293,6 +293,7 @@ to `dm enrich name --city <place-id>`.
 6. For what is around a place (flood zones, wetlands, schools, hospitals, power lines, transit and more), find the layer's id with `dm map layers <words> --json`, then draw it with `dm map picture --layer <id>`, read it with `dm map at <lat>,<lng> --layers <ids> --json`, or list its shapes with `dm map shapes <id> --near <lat>,<lng> --miles 3 --json`. To count or search properties by one shape, send `data.locations` from `dm map shapes <id> --shape <shape_id> --within <miles> --json` as `locations`. Name the publisher when you give a layer's facts. Never use a layer marked `sensitive` to choose or leave out people for housing or credit.
 7. To map numbers the person has, or ones you worked out, write them to a CSV and pass `--values <file>`: one column named `state`, `county`, `city`, `zip` or `school` (or `latitude` and `longitude`), and one column of numbers. Tell them about any row in `regions.unmatched`; it is not on the map.
 8. Add `--3d` when they ask for 3D or want differences to stand out, with `--html --open` so they can turn it. Pick the background with `--style`: `land` for just the country or state with no water or roads, `blank` for only the data. Do not stand regions up when a map layer has to be seen under them; it is hidden.
+9. When they are building a map of their own (a website, an app), save a layer for it with `dm map export <id> --bounds <west>,<south>,<east>,<north> --json` (GeoJSON with colors, or `--image` for a see-through picture). For a map people pan, have their server call `GET /v1/map/layers/<id>/geojson` or `/image` for each view, and never put the API key in the page. Show `credit` beside the map.
    **Examples:**
 
 - "Map my absentee list" → `dm map picture --list <listId> --json`
@@ -485,6 +486,27 @@ Ask if they want to:
 
 **When unsure about a filter:** Run `dm filters --source-type properties --search "<keyword>" --json` to find matching filters. Always verify the filter exists before using it.
 
+### Near a Place or Inside a Zone (Map Layer Filters)
+
+Accounts on the newer property data have filters in a "Map layers" group. They answer "within a mile of a hospital" or "in a new Opportunity Zone", and stack with every other filter.
+
+1. Search the filter list for the place in plain words: `dm filters --source-type properties --search "hospital" --json`, or the filters tool with the same search. If nothing from the "Map layers" group comes back, there is no such filter for this account or this place. Say so; never guess an id or swap in a ZIP.
+2. Use the id exactly as listed.
+
+| User Says | Filter |
+| --------- | ------ |
+| "within half a mile of a hospital" | `{"filter_id": "miles_to_hospital", "operator": "less_than_or_equal", "value": 0.5}` |
+| "at least 2 miles from a landfill" | `{"filter_id": "miles_to_landfill", "operator": "greater_than", "value": 2}` |
+| "1 to 3 miles from an airport" | `{"filter_id": "miles_to_airport", "operator": "range", "value": {"min": 1, "max": 3}}` |
+| "in a new Opportunity Zone" | `{"filter_id": "in_new_opportunity_zone", "operator": "is_boolean", "value": true}` |
+
+- 5 miles is the farthest, and a search takes at most 5 of these. If someone asks for more, tell them the limit; never lower it silently. "Near" with no number means 1 mile: say so.
+- A distance on properties or people needs a location. Distance is a straight line, not driving time.
+- In a query, write them in the condition: `WHERE miles_to_airport <= 2 OR in_new_opportunity_zone = true`.
+- Hospitals, schools, colleges, senior care, prisons, mobile home parks, assisted housing and Qualified Census Tracts cannot be used to find people. Do not work around that; search properties instead, without `anchor` set to `people`, with the owners as contacts (`contact_audience` of `owners`, `owners_and_family` or `none`). Residents and renters are refused.
+- They cost nothing extra: counts are free and records cost what the same search costs without them.
+- "New" Opportunity Zones start in 2027. They are not the zones in force today.
+
 ### Contact Audience Selection
 
 | User Says                           | Audience            |
@@ -552,6 +574,7 @@ Always run the free count first and confirm before large exports.
 | "just the US, no oceans" / "no background"    | add `--style land` / `--style blank`                                     |
 | "what map layers do you have for flooding"    | `dm map layers flooding --json`                                          |
 | "what schools are near here"                  | `dm map shapes public-schools --near <lat>,<lng> --miles 3 --json`       |
+| "put flood zones on my website's map"         | `dm map export flood-zones --bounds <w>,<s>,<e>,<n> --json`              |
 | "an interactive map I can zoom"               | add `--html` (or `--html --png` for both)                                |
 | "which counties have the most vacant homes"   | `dm map picture --color-by vacant --json`, then read `regions.highest`   |
 

@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockApiRequest, mockPrintJson } = vi.hoisted(() => ({ mockApiRequest: vi.fn(), mockPrintJson: vi.fn() }));
@@ -10,7 +14,7 @@ vi.mock('../../src/lib/output.js', () => ({
 }));
 
 import { mapPictureRequest } from '../../src/commands/map.js';
-import { mapAt, mapLayer, mapLayers, mapShapes } from '../../src/commands/mapLayers.js';
+import { mapAt, mapExport, mapLayer, mapLayers, mapShapes } from '../../src/commands/mapLayers.js';
 
 const FLOOD = {
   id: 'flood-zones',
@@ -60,7 +64,7 @@ describe('dm map layers', () => {
     await mapLayer('flood-zones', {});
     expect(printed.join('\n')).toContain('dm map at <lat>,<lng> --layers flood-zones');
     const { describeError } = mockApiRequest.mock.calls[0][1];
-    expect(describeError(404, { error: { code: 'not_found', message: 'Not found' } }).message).toMatch(/not on for this account/);
+    expect(describeError(404, { error: { code: 'not_found', message: 'Not found' } }).message).toMatch(/turned off right now/);
     expect(describeError(404, { error: { code: 'not_found', message: 'No map layer has that id.' } })).toBeUndefined();
   });
 
@@ -126,5 +130,50 @@ describe('dm map layers', () => {
       view: { latitude: 27.95, longitude: -82.46, zoom: 13 },
       formats: ['png'],
     });
+  });
+});
+
+describe('dm map export', () => {
+  const area = '-82.6,27.8,-82.3,28.1';
+  let folder: string;
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'dm-map-'));
+  });
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+  it('saves a layer as GeoJSON and says who to credit and that there is more', async () => {
+    const file = { type: 'FeatureCollection', features: [{ type: 'Feature' }], credit: 'FEMA', has_more: true };
+    mockApiRequest.mockResolvedValue(Response.json(file));
+    const out = join(folder, 'zones.geojson');
+    await mapExport('flood-zones', { bounds: area, out });
+    expect(asked()).toBe('/map/layers/flood-zones/geojson?west=-82.6&south=27.8&east=-82.3&north=28.1');
+    expect(mockApiRequest.mock.calls[0][1]).toMatchObject({ asResponse: true });
+    expect(JSON.parse(readFileSync(out, 'utf-8'))).toEqual(file);
+    const text = printed.join('\n');
+    expect(text).toContain('1 shape');
+    expect(text).toContain('FEMA');
+    expect(text).toMatch(/smaller area/);
+  });
+
+  it('saves an image, byte for byte', async () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 255]);
+    mockApiRequest.mockResolvedValue(new Response(png, { headers: { 'X-Map-Layer-Credit': 'US Geological Survey', 'X-Map-Layer-Has-More': 'true' } }));
+    const out = join(folder, 'terrain.png');
+    await mapExport('terrain', { bounds: area, image: true, sharp: true, width: '800', out, json: true });
+    expect(asked()).toContain('/map/layers/terrain/image?');
+    expect(asked()).toContain('width=800&scale=2');
+    expect(readFileSync(out)).toEqual(png);
+    expect(mockPrintJson).toHaveBeenCalledWith({
+      data: { path: out, credit: 'US Geological Survey', shapes: null, has_more: true },
+    });
+  });
+
+  it('asks for the area first, and refuses what does not fit', async () => {
+    await expect(mapExport('flood-zones', {})).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: '1,2,3' })).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: area, sharp: true })).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: area, width: '10' })).rejects.toThrow('exit 1');
+    await expect(mapExport('flood-zones', { bounds: area, out: join(folder, 'none', 'a.geojson') })).rejects.toThrow('exit 1');
+    expect(mockApiRequest).not.toHaveBeenCalled();
   });
 });

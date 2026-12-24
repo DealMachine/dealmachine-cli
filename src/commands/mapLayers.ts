@@ -1,8 +1,11 @@
 /**
  * Map layer commands: find a layer in DealMachine's library by plain words, read what it is, read
- * its shapes near a place or in an area, and read what layers say at a spot. Drawing layers is
- * `dm map picture --layer`. Every read is free.
+ * its shapes near a place or in an area, read what layers say at a spot, and save one for a map of
+ * your own. Drawing layers on our map is `dm map picture --layer`. Every read is free.
  */
+
+import { existsSync, writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
 
 import chalk from 'chalk';
 
@@ -24,6 +27,8 @@ interface MapLayer extends LayerName {
     read_shapes: boolean;
     look_up_spot: boolean;
     draw_on_picture: boolean;
+    get_geojson?: boolean;
+    get_image?: boolean;
     search_properties: boolean;
   };
   sensitive: boolean;
@@ -58,6 +63,19 @@ export interface MapShapesOptions {
   geometry?: boolean;
   shape?: string;
   within?: string;
+  json?: boolean;
+}
+
+export interface MapExportOptions {
+  bounds?: string;
+  image?: boolean;
+  width?: string;
+  sharp?: boolean;
+  from?: string;
+  to?: string;
+  regions?: string;
+  state?: string;
+  out?: string;
   json?: boolean;
 }
 
@@ -106,16 +124,21 @@ function distance(value: string | undefined, flag: string, most: number): string
   return String(given);
 }
 
-async function read<T>(path: string, query: Record<string, string | undefined> = {}): Promise<T> {
+async function read<T>(
+  path: string,
+  query: Record<string, string | undefined> = {},
+  asResponse = false
+): Promise<T> {
   const given = Object.entries(query).filter((entry): entry is [string, string] => entry[1] !== undefined);
   const search = new URLSearchParams(given).toString();
   const spinner = createSpinner('Reading map layers...').start();
   try {
     return await apiRequest<T>(`${path}${search ? `?${search}` : ''}`, {
+      ...(asResponse ? { asResponse } : {}),
       describeError: (status, error) =>
         // The gate's own words; a layer or shape that is not there says so itself.
         status === 404 && error.error?.message === 'Not found'
-          ? { message: 'Map layers are not on for this account yet.' }
+          ? { message: 'Map layers are turned off right now. Try again later.' }
           : undefined,
     });
   } finally {
@@ -134,6 +157,9 @@ function usesOf(layer: MapLayer): string[] {
   }
   if (uses.look_up_spot) lines.push(`Read it at a place: dm map at <lat>,<lng> --layers ${layer.id}`);
   if (uses.read_shapes) lines.push(`Read its shapes: dm map shapes ${layer.id} --near <lat>,<lng> --miles 3`);
+  if (uses.get_geojson || uses.get_image) {
+    lines.push(`Save it for a map of your own: dm map export ${layer.id} --bounds <west>,<south>,<east>,<north>${uses.get_geojson ? '' : ' --image'}`);
+  }
   if (uses.search_properties) {
     lines.push(`Search properties by a shape: dm map shapes ${layer.id} --shape <id> --json, then send data.locations to dm properties count`);
   }
@@ -230,6 +256,62 @@ export async function mapShapes(layerId: string, options: MapShapesOptions): Pro
   if (found.data.length === 0) console.log('  Nothing there.');
   printShapes(found.data);
   if (found.has_more) console.log(chalk.dim('There are more. Use --limit up to 100, or look at a smaller place.'));
+}
+
+/** `flood-zones.geojson`, or `flood-zones-2.geojson` and on when that name is taken. */
+function exportFile(layerId: string, out: string | undefined, extension: string): string {
+  if (out) return resolve(out);
+  // A name from the person's own words, kept to what a file name takes.
+  const stem = layerId.replace(/[^a-z0-9-]+/gi, '-');
+  for (let n = 1; ; n += 1) {
+    const path = resolve(`${stem}${n === 1 ? '' : `-${n}`}.${extension}`);
+    if (!existsSync(path)) return path;
+  }
+}
+
+/** `dm map export <layer_id>`: one layer saved for a map of your own, as GeoJSON or an image. */
+export async function mapExport(layerId: string, options: MapExportOptions): Promise<void> {
+  if (!options.bounds) {
+    fail(
+      'Say which area your map shows with --bounds <west>,<south>,<east>,<north>.',
+      `Example: dm map export ${layerId} --bounds -82.48,27.93,-82.44,27.97`
+    );
+  }
+  if (options.sharp && !options.image) fail('--sharp goes with --image.');
+  if (options.width !== undefined && Number(options.width) < 64) fail('--width takes a whole number from 64 to 2560.');
+  // Said before anything is asked for, not after the wait.
+  if (options.out && !existsSync(dirname(resolve(options.out)))) fail(`There is no folder ${dirname(resolve(options.out))}.`);
+  const response = await read<Response>(
+    `/map/layers/${encodeURIComponent(layerId)}/${options.image ? 'image' : 'geojson'}`,
+    {
+      ...numbers(options.bounds, ['west', 'south', 'east', 'north'], '--bounds'),
+      width: whole(options.width, '--width', 2560),
+      from: options.from,
+      to: options.to,
+      regions: options.regions,
+      state: options.state,
+      scale: options.sharp ? '2' : undefined,
+    },
+    true
+  );
+  const bytes = Buffer.from(await response.arrayBuffer());
+  const made = options.image
+    ? {
+        credit: response.headers.get('x-map-layer-credit') ?? '',
+        shapes: null,
+        has_more: response.headers.get('x-map-layer-has-more') === 'true',
+      }
+    : (() => {
+        const file = JSON.parse(bytes.toString('utf-8')) as { features: unknown[]; credit: string; has_more: boolean };
+        return { credit: file.credit, shapes: file.features.length, has_more: file.has_more };
+      })();
+  const path = exportFile(layerId, options.out, options.image ? 'png' : 'geojson');
+  writeFileSync(path, bytes);
+  if (options.json) return printJson({ data: { path, ...made } });
+  console.log(`${chalk.green('Saved')} ${path}`);
+  if (made.shapes !== null) console.log(`  ${made.shapes.toLocaleString()} ${made.shapes === 1 ? 'shape' : 'shapes'}, each with its colors.`);
+  if (made.credit) console.log(chalk.dim(`  Show this beside your map: ${made.credit}`));
+  if (made.has_more) console.log(chalk.yellow('  There is more there than one file holds. Ask for a smaller area to get it all.'));
 }
 
 /** `dm map at <lat,lng>`: what each layer says at a place. */
