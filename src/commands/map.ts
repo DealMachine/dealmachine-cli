@@ -64,6 +64,7 @@ interface MapPictureResponse {
     } | null;
     places?: { measure: string; drawn: number; highest: PlaceValue[]; lowest: PlaceValue[] } | null;
     columns?: { drawn: number; highest: Array<{ latitude: number; longitude: number; properties: number }> } | null;
+    buildings?: { drawn: number; holding: number; estimated: number; credit: string } | null;
     map_style?: string;
     layers?: Array<{ id: string; name: string; publisher: string; shapes: number | null; has_more: boolean; problem: string | null }>;
     streets: boolean;
@@ -85,6 +86,7 @@ export interface MapPictureOptions {
   label?: string;
   format?: string;
   '3d'?: boolean;
+  buildings?: boolean;
   tilt?: string;
   turn?: string;
   pin?: string[];
@@ -258,10 +260,11 @@ export function mapPictureRequest(propertyIds: string[], options: MapPictureOpti
 
   // Asking for a tilt or a turn is asking for 3D.
   if (options['3d'] || options.tilt !== undefined || options.turn !== undefined) body.three_d = true;
+  if (options.buildings) body.buildings = true;
   if (options.tilt !== undefined) body.tilt = within(options.tilt, '--tilt', 0, 75);
   if (options.turn !== undefined) body.turn = within(options.turn, '--turn', -180, 180);
 
-  const looks = ['title', 'width', 'height', 'scale', 'map_style', 'three_d', 'tilt', 'turn'];
+  const looks = ['title', 'width', 'height', 'scale', 'map_style', 'three_d', 'buildings', 'tilt', 'turn'];
   if (Object.keys(body).every((key) => looks.includes(key))) {
     fail(
       'Say what to draw: property IDs, --list, --search, --saved-search, --color-by, --values, --layer, --pin, --circle, --center with --zoom, or --bounds.',
@@ -375,6 +378,15 @@ function describe(data: MapPictureResponse['data']): string[] {
   if (data.columns && data.columns.highest.length > 0) {
     const { latitude, longitude, properties } = data.columns.highest[0];
     lines.push(`Tallest column: ${properties.toLocaleString()} ${properties === 1 ? 'property' : 'properties'} around ${latitude}, ${longitude}`);
+  }
+  if (data.buildings) {
+    const { drawn, holding, estimated, credit } = data.buildings;
+    const notes = [
+      ...(holding > 0 ? [`${holding.toLocaleString()} in color`] : []),
+      ...(estimated > 0 ? [`${estimated.toLocaleString()} at a usual height, with none on record`] : []),
+    ];
+    lines.push(`${drawn.toLocaleString()} ${drawn === 1 ? 'building' : 'buildings'}${notes.length > 0 ? `, ${notes.join(', ')}` : ''}`);
+    lines.push(chalk.dim(credit));
   }
   for (const layer of data.layers ?? []) {
     const drawn = layer.shapes === null ? 'drawn' : `${layer.shapes.toLocaleString()} drawn${layer.has_more ? ', and there are more' : ''}`;

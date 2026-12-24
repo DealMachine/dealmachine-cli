@@ -1100,6 +1100,7 @@ mapCmd
   .option('--label <text>', 'What the numbers in --values are, for the key (default: the column name)')
   .option('--format <kind>', 'How the numbers in --values are written: number, percent or money (default: as the file has them)')
   .option('--3d', 'Tilt the map and stand the data up')
+  .option('--buildings', 'Stand the real buildings up in 3D, for an area up to about a mile across')
   .option('--tilt <degrees>', 'In 3D, from 0 (straight down) to 75 (nearly level); default 52')
   .option('--turn <degrees>', 'In 3D, from -180 to 180; default -18')
   .option('--layer <id>', 'Draw a map layer, by its id from dm map layers; repeat for more (up to 5)', (value: string, all: string[] = []) => [...all, value])
@@ -1134,6 +1135,9 @@ column named value, or in the only other column, whose name becomes the label.
 --3d stands up your own places, else properties gathered into columns, else the colored
 regions. A 3D map of a state or more is drawn on its land alone unless --style says otherwise.
 
+--buildings stands the real buildings up at their own heights around one address or a few near
+each other, with the ones that hold a property, a pin or a place from --values in color.
+
 Examples:
   dm map picture --list <listId> --title "Absentee, high equity" --open
   dm map picture prop_12345 prop_67890 --out comps.png
@@ -1145,6 +1149,7 @@ Examples:
   dm map picture --pin 27.9506,-82.4572,"Downtown" --circle 27.9506,-82.4572,3 --style satellite
   dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoom 13
   dm map picture --color-by home_value --3d --html --open   The country in 3D, to turn by hand
+  dm map picture prop_12345 --buildings --html --open       One address among its real buildings
   dm map picture --values signups-by-state.csv --style blank
   dm map picture --values deals.csv --label "Deal profit" --format money --3d
   dm map picture --list <listId> --json                     Saved file path, what was drawn and the numbers`

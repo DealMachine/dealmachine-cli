@@ -896,6 +896,9 @@ dm map picture --layer flood-zones --layer hospitals --center 27.95,-82.46 --zoo
 # The country in 3D, as a page you turn by hand
 dm map picture --color-by home_value --3d --html --open
 
+# One address among the real buildings around it
+dm map picture prop_12345 --buildings --html --open
+
 # Your own numbers by state, on a blank background
 dm map picture --values signups-by-state.csv --style blank
 
@@ -919,6 +922,7 @@ dm map picture --list <listId> --json
 | `--label <text>`                 | What those numbers are, for the key (default: the column's name)            |
 | `--format <kind>`                | How they are written: `number`, `percent` or `money` (default: as the file has them) |
 | `--3d`                           | Tilt the map and stand the data up                                          |
+| `--buildings`                    | Stand the real buildings up in 3D, for an area up to about a mile across    |
 | `--tilt <degrees>`, `--turn <degrees>` | In 3D: tilt from 0 (straight down) to 75, default 52; turn from -180 to 180, default -18 |
 | `--layer <id>`                   | Draw a map layer by its id from `dm map layers`; repeat for more (up to 5) |
 | `--pin <lat,lng[,label]>`        | Add a pin; repeat for more (up to 25, 8 show their labels)                  |
@@ -947,6 +951,12 @@ In 3D, one thing stands up: your own places, else properties gathered into colum
 colored regions, as tall as their values. Everything else lies flat on the map, so a map layer is
 hidden under regions that stand on it. A 3D map of a state or more is drawn on its land alone
 unless `--style` says otherwise.
+
+`--buildings` stands the real buildings up at their own heights, with the ones that hold a
+property, a pin or a place from `--values` in color. Use it for one address, a few near each
+other, a `--circle` of half a mile or less, or a `--zoom` of 15 or more. The outlines come from USA
+Structures (FEMA and Oak Ridge National Laboratory, CC BY 4.0); the credit is printed on the map,
+so keep it there when you publish one.
 
 A search draws up to 5,000 of its matches and says how many it matched in all. `party` and
 `lean` come from people data and need premium filters. Map pictures are being
