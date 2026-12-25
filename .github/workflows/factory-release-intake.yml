@@ -28,9 +28,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Reconcile staging PRs and deployment receipts
+      # Alma reads staging itself and remembers what it settled, so this only asks her to look (WORK-23357, WORK-30197).
+      # It used to compare every pull request ever merged here with staging and master, one request at a time.
+      - name: Ask Alma to read staging
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          FACTORY_INTAKE_MODE: observe
-          FACTORY_DEPLOYMENT_WORKFLOW: ''
+          FACTORY_INTAKE_MODE: reconcile
         run: node .github/scripts/factory-release-intake.mjs
