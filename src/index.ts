@@ -26,7 +26,6 @@ import {
   propertiesSearch,
   propertiesCount,
   propertiesGet,
-  propertiesHistory,
   propertiesIds,
   propertiesExport,
   propertiesMailingAddressSet,
@@ -905,23 +904,6 @@ Examples:
   )
   .action(async (id, options) => {
     await propertiesGet(id, options);
-  });
-
-propertiesCmd
-  .command('history <id>')
-  .description('Every recorded sale and loan of a property, newest first')
-  .option('--json', 'Output as JSON')
-  .addHelpText(
-    'after',
-    `
-Examples:
-  dm properties history prop_12345
-  dm properties history prop_12345 --json
-
-Costs 1 property credit, and nothing for a property already paid for this billing period.`
-  )
-  .action(async (id, options) => {
-    await propertiesHistory(id, options);
   });
 
 propertiesCmd
