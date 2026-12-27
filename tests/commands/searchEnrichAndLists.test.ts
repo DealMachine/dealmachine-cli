@@ -27,7 +27,7 @@ import { listsAdd, listsExport, listsItems, listsRemove } from '../../src/comman
 import { addressesAutocomplete, locationsAutocomplete } from '../../src/commands/locations.js';
 import { peopleExport, peopleGet, peopleIds, peopleSearch } from '../../src/commands/people.js';
 import { phonesDnc } from '../../src/commands/phones.js';
-import { propertiesCount, propertiesExport, propertiesGet, propertiesIds, propertiesSearch } from '../../src/commands/properties.js';
+import { propertiesCount, propertiesExport, propertiesGet, propertiesHistory, propertiesIds, propertiesSearch } from '../../src/commands/properties.js';
 import { prospectsList } from '../../src/commands/prospects.js';
 import { recipes } from '../../src/commands/recipes.js';
 import { usage } from '../../src/commands/usage.js';
@@ -71,6 +71,26 @@ describe('search, enrichment, comps, driving, and autocomplete', () => {
     expect(mockApiRequest).toHaveBeenLastCalledWith('/driving/drives/drive_session_501');
     await prospectsList({ source: 'driving', json: true });
     expect(mockApiRequest).toHaveBeenLastCalledWith('/prospects', expect.objectContaining({ query: expect.objectContaining({ source: 'driving' }) }));
+  });
+
+  it("prints a property's sales and loans, and passes the answer through with --json (APP-30014)", async () => {
+    const answer = {
+      data: { dm_property_id: 'prop_123', total: 2, transactions: [
+        { id: '2', type: 'loan', recording_date: '2024-02-02', sale_date: null, document_type: 'Mortgage', document_number: null, price: null, price_is_estimated: false, buyers: ['ANA RIVERA'], sellers: [], loans: [{ amount: 150000, lender: 'FIRST RIVER BANK', loan_type: 'FHA', due_date: '2054-03-01', is_open: true }] },
+        { id: '1', type: 'sale', recording_date: '2020-09-14', sale_date: null, document_type: 'Warranty Deed', document_number: '1', price: 200000, price_is_estimated: true, buyers: ['ANA RIVERA'], sellers: ['LEE OAKS'], loans: [] },
+      ] },
+      credits: { used: 1, properties: 1, deduplicated: 0, licensed: 0 },
+    };
+    mockApiRequest.mockResolvedValue(answer);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await propertiesHistory('prop_123', {});
+    expect(mockApiRequest).toHaveBeenLastCalledWith('/properties/prop_123/transactions');
+    const text = log.mock.calls.flat().join('\n');
+    log.mockRestore();
+    expect(text).toContain('Borrower: ANA RIVERA');
+    expect(text).toMatch(/Loan: .*150000 from FIRST RIVER BANK \(FHA, due 2054-03-01, still open\)/);
+    expect(text).toMatch(/200000 \(estimated\)/);
+    expect(text).toContain('Seller: LEE OAKS');
   });
 
   it('passes contact_audience, anchor, require_phone, and boolean filters on property lookups and counts', async () => {

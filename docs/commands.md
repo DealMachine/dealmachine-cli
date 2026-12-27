@@ -532,6 +532,17 @@ dm properties get prop_12345 --json
 
 Property lookup defaults to `owners`. If you only need property data, use `--contact-audience none`. This omits contacts and avoids people credits.
 
+#### `dm properties history <id>`
+
+Get every recorded sale, transfer and loan of a property, newest first, with the date, price or loan amount, buyers, sellers and lender. Each record appears once.
+
+```bash
+dm properties history prop_12345
+dm properties history prop_12345 --json
+```
+
+`(estimated)` beside a price means no price was recorded and it was estimated, usually from the loan. On a loan, the borrowers are listed instead of buyers and sellers. It costs 1 property credit, and nothing for a property already paid for this billing period.
+
 #### `dm properties ids [ids...]`
 
 Get multiple properties by their IDs in a single batch request.
