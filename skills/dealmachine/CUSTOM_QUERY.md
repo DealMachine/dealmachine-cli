@@ -43,6 +43,7 @@ Compare boolean flag fields with `true` or `false` (or `1` / `0`). Use only fiel
   - Tax delinquent / tax sale / tax suit: `is_tax_delinquent = true`, `is_aged_tax_delinquent = true`, `has_tax_auction_scheduled = true`, `has_tax_suit_filed = true`
   - Preforeclosure / facing foreclosure: ALWAYS `is_preforeclosure = true` (narrow with `property_preforeclosure_status`, `foreclosure_auction_date`, `foreclosure_default_date`). Never look for or substitute a last-known `foreclosure_status` field; a zero count is the real answer.
   - Probate / recent death: `is_pre_probate = true`, `has_active_probate = true`, `has_recent_death = true`
+  - Divorce / separated / co-owner moved out: `is_likely_recent_divorce = true` (premium)
   - Zombie property: `is_zombie_property = true`; bank-owned / REO: `is_bank_owned = true`
   - Free and clear / no mortgage: `is_free_and_clear = true` (or `num_mortgages = 0`)
   - Underwater / negative equity: `is_underwater = true`
