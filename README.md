@@ -621,7 +621,7 @@ Search people with filters and locations.
 ```bash
 dm people search --body '{
   "locations": [{"type": "zip_code", "code": "78704"}],
-  "filters": [{"filter_id": "age", "operator": "between", "value": [30, 50]}]
+  "filters": [{"filter_id": "person_age", "operator": "range", "value": {"min": 30, "max": 50}}]
 }'
 dm people search -f people-search.json --json
 dm people search -f people-search.json --estimate-cost

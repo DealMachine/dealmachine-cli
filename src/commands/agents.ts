@@ -68,7 +68,7 @@ dm agents install claude-code
 - A specific person by name uses \`dm enrich name\`.
 - A name combined with age, birth month or other filters uses \`dm people search\` with \`person_given_name\` and \`person_surname\`. Send names in capital letters (\`JOHN\`, not \`John\`).
 - A specific person by email or phone uses the matching \`dm enrich\` command.
-- \`dm people search\` is only for audiences defined by demographic, property, contact, or location filters.
+- \`dm people search\` finds audiences by name, demographic, contact or location filters. It is not for one person known only by name.
 - A known DealMachine person ID uses \`dm people get\`.
 - Name enrichment supports an optional state, ZIP code, county, or city place ID. Resolve a city with \`dm locations search\`, then pass its \`code\` to \`dm enrich name --city\`.
 
