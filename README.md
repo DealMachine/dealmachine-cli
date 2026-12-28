@@ -630,7 +630,8 @@ dm people search --include-lists 123 --exclude-lists 456 --exclude-previously-ex
 ```
 
 Non-interactive People Search returns a free estimate unless `--yes` is supplied. A specific person
-by name uses `dm enrich name`, not People Search.
+by name uses `dm enrich name`. To combine a name with age or other filters, use `person_given_name`
+and `person_surname` here, in capital letters.
 
 #### `dm people count`
 

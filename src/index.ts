@@ -1638,7 +1638,8 @@ const peopleCmd = program
     `
 Looking up one specific person by name, email, or phone?
   Use dm enrich name, dm enrich email, or dm enrich phone.
-  People Search is for filtered audiences and does not have a name filter.`
+  To combine a name with age or other filters, use dm people search with
+  person_given_name and person_surname, in capital letters.`
   );
 
 peopleCmd

@@ -65,7 +65,8 @@ dm agents install claude-code
 
 ## People Lookup Routing
 
-- A specific person by name uses \`dm enrich name\`. People Search does not have a name filter.
+- A specific person by name uses \`dm enrich name\`.
+- A name combined with age, birth month or other filters uses \`dm people search\` with \`person_given_name\` and \`person_surname\`. Send names in capital letters (\`JOHN\`, not \`John\`).
 - A specific person by email or phone uses the matching \`dm enrich\` command.
 - \`dm people search\` is only for audiences defined by demographic, property, contact, or location filters.
 - A known DealMachine person ID uses \`dm people get\`.

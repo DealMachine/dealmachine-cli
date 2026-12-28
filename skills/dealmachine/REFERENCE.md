@@ -76,7 +76,9 @@ Run `dm <command> --help` for options and examples. Prefer `--json` for automati
 - `dm addresses autocomplete|validate`
 - `dm phones dnc`
 
-A specific person by name uses `dm enrich name`, not `dm people search`. Property search, people
+A specific person by name uses `dm enrich name`, not `dm people search`. To combine a name with age,
+birth month or other filters, use `dm people search` with `person_given_name` and `person_surname`,
+in capital letters. Property search, people
 search, and name enrichment accept `--estimate-cost`; non-interactive paid execution requires
 explicit `--yes` after approval.
 

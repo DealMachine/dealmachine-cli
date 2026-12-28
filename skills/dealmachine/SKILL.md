@@ -94,7 +94,7 @@ Ask one focused question only when a missing detail would materially change the 
 - Use `dealmachine_people_count` before a broad search.
 - Use `dealmachine_people_search` for results and the matching get tools for known IDs.
 - People search and lookup are available through MCP. Use the CLI for a people export.
-- A specific person by name is enrichment, not People Search. Use `dealmachine_enrich_name` or `dm enrich name`, narrowed by state, ZIP code, county, or city place ID when available.
+- A specific person by name is enrichment, not People Search. Use `dealmachine_enrich_name` or `dm enrich name`, narrowed by state, ZIP code, county, or city place ID when available. To combine a name with age, birth month or other filters, use People Search with `person_given_name` and `person_surname`, in capital letters.
 
 ### Enrichment
 

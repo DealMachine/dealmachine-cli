@@ -609,7 +609,7 @@ describe('lists, exports, filters, usage, and phone display', () => {
 
   it('routes empty people name-filter lookups to dm enrich name and renders combined usage balances', async () => {
     await filters({ sourceType: 'people', search: 'full name', json: true });
-    expect(printJson).toHaveBeenLastCalledWith(expect.objectContaining({ suggestion: expect.stringContaining('dm enrich name') }));
+    expect(printJson).toHaveBeenLastCalledWith(expect.objectContaining({ suggestion: expect.stringMatching(/dm enrich name.*use person_given_name and person_surname/) }));
     const finishFilters = captureLog();
     await filters({ sourceType: 'people', search: 'last_name' });
     finishFilters();
