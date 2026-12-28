@@ -256,7 +256,7 @@ describe('agent bootstrap, Playbook, and permission allowlist commands', () => {
     expect(guideText).toContain('dm agents playbook');
     expect(guideText).toContain('Credit-Safe Workflow');
     expect(guideText).toContain('A specific person by name uses `dm enrich name`');
-    expect(guideText).toContain('People Search does not have a name filter');
+    expect(guideText).toContain('uses `dm people search` with `person_given_name` and `person_surname`');
     expect(guideText).not.toMatch(/V2|dm query|include-companies/);
 
     log.mockClear();
@@ -270,7 +270,12 @@ describe('agent bootstrap, Playbook, and permission allowlist commands', () => {
     const playbookJson = JSON.parse(String(log.mock.calls[0][0]));
     expect(playbookJson).toMatchObject({ name: 'DealMachine Playbook', type: 'playbook' });
     expect(playbookJson.content).toContain('DealMachine Playbook: Natural Language Property Intelligence');
-    expect(playbookJson.content).toContain('A specific name always uses person enrichment, not People Search.');
+    expect(playbookJson.content).toContain('A specific name always uses person enrichment, not People Search, unless');
+    // WORK-31709: People Search does filter by name, so nothing the CLI teaches may say it cannot.
+    expect(playbookJson.content).toContain('use `person_given_name` and `person_surname`. Send names in capital letters');
+    for (const text of [guideText, playbookJson.content]) {
+      expect(text).not.toMatch(/no name filter|not have a name filter/i);
+    }
     expect(playbookJson.content).toContain('allowed-tools:');
     expect(playbookJson.content).not.toContain('Bash(dm *)');
     log.mockClear();

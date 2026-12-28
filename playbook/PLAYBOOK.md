@@ -171,8 +171,9 @@ If a command fails due to auth, tell the user to run `dm login` in their termina
 
 **Symptoms:** User wants to find an audience of people (owners, renters, residents) matching demographic, property, contact, or location criteria.
 
-**Routing boundary:** Do not use this state when the user provides a specific person's name. People
-Search has no name filter. Route a known name to State DM5 and use `dm enrich name`.
+**Routing boundary:** When the user gives only a person's name, with or without a place, go to State
+DM5 and use `dm enrich name`. To combine a name with age, birth month or other filters, stay here and
+use `person_given_name` and `person_surname`. Send names in capital letters (`JOHN`, not `John`).
 
 **Key Questions:**
 
@@ -207,8 +208,8 @@ Search has no name filter. Route a known name to State DM5 and use `dm enrich na
 
 **Symptoms:** User has a name, phone, or email and wants to find the person.
 
-**Routing boundary:** A specific name always uses person enrichment, not People Search. Use
-`dm enrich name`, `dealmachine_enrich_name`, or `POST /v1/enrichment/name`. Narrow with a state,
+**Routing boundary:** A specific name always uses person enrichment, not People Search, unless the
+user also gives an age, birth month or other filter (then State DM3). Use `dm enrich name`, `dealmachine_enrich_name`, or `POST /v1/enrichment/name`. Narrow with a state,
 ZIP code, county, or city place ID when available. For a city name, run
 `dm locations search -q "<city>" --type city --state <state> --json`, then pass the result's `code`
 to `dm enrich name --city <place-id>`.

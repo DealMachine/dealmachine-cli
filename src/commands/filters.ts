@@ -16,7 +16,7 @@ import {
 } from '../lib/output.js';
 
 const NAME_LOOKUP_SUGGESTION =
-  'People Search does not have a name filter. Use dm enrich name "First Last" with an optional --state, --zip, --county, or --city.';
+  'To find one person, use dm enrich name "First Last" with an optional --state, --zip, --county, or --city. To combine a name with other filters, use person_given_name and person_surname, in capital letters.';
 
 interface FilterItem {
   filter_id: string;

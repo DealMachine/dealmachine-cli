@@ -110,7 +110,7 @@ function evaluateLocal() {
   );
   check(
     'local: people routing hint',
-    includesAll(peopleHelp, ['dm enrich name', 'does not have a name filter']),
+    includesAll(peopleHelp, ['dm enrich name', 'person_given_name']),
     'People help redirects named lookups.'
   );
   check(

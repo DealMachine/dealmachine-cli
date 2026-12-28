@@ -621,7 +621,7 @@ Search people with filters and locations.
 ```bash
 dm people search --body '{
   "locations": [{"type": "zip_code", "code": "78704"}],
-  "filters": [{"filter_id": "age", "operator": "between", "value": [30, 50]}]
+  "filters": [{"filter_id": "person_age", "operator": "range", "value": {"min": 30, "max": 50}}]
 }'
 dm people search -f people-search.json --json
 dm people search -f people-search.json --estimate-cost
@@ -630,7 +630,8 @@ dm people search --include-lists 123 --exclude-lists 456 --exclude-previously-ex
 ```
 
 Non-interactive People Search returns a free estimate unless `--yes` is supplied. A specific person
-by name uses `dm enrich name`, not People Search.
+by name uses `dm enrich name`. To combine a name with age or other filters, use `person_given_name`
+and `person_surname` here, in capital letters.
 
 #### `dm people count`
 
