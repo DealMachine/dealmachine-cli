@@ -268,7 +268,7 @@ dm signup
 dm signup --no-browser   # Print the link to open somewhere else
 ```
 
-The browser opens on the sign-up form, shows the code the terminal printed, and hands the key back when the person approves it. A new account may come with one-time free credits for property and company records, with no card. The terminal says so when it does. They do not renew, and people data needs a plan (`people_plan_required`).
+The browser opens on the sign-up form, shows the code the terminal printed, and hands the key back when the person approves it. A workspace that has never had a plan gets 1,000 one-time free credits for property and company records, with no card, and the terminal says so. They do not renew, and people data needs a plan (`people_plan_required`).
 
 With an email address, the account is created from the terminal and receives an API key. With `--login`, someone at a terminal waits there until they open the emailed link, and the credential is saved locally and omitted from output (including JSON); use this form from an agent:
 
