@@ -12,6 +12,8 @@ import {
   SubscriptionRequiredError,
   type ApiError,
 } from '../lib/client.js';
+import { verifyCredentials } from '../lib/api.js';
+import { login, printWhatNext } from './login.js';
 import { readConfig, writeConfig, type ApiEnvironment } from '../lib/config.js';
 import { createSpinner, printHeader, printJson, printTable } from '../lib/output.js';
 import { CLI_USER_AGENT } from '../version.js';
@@ -26,6 +28,8 @@ interface SignupResponse {
   };
   /** True when the key is off until the link emailed to the address is used. */
   email_confirmation_required?: boolean;
+  /** One-time credits for property and company records, when this account got them. */
+  free_credits?: { credits: number };
   message: string;
 }
 
@@ -240,17 +244,46 @@ export async function trial(options: {
   console.log();
 }
 
+const EMAIL_WAIT_MS = 10 * 60 * 1000;
+const EMAIL_CHECK_MS = 3000;
+
+/** Waits for the person to open the emailed link, which is what turns a new key on. */
+async function waitForEmailLink(apiKey: string, email: string): Promise<boolean> {
+  const spinner = createSpinner(`Open the link we emailed to ${email}. Waiting here...`).start();
+  const until = Date.now() + EMAIL_WAIT_MS;
+  while (Date.now() < until) {
+    if ((await verifyCredentials(apiKey)).valid) {
+      spinner.succeed('Email confirmed. Your key is on.');
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, EMAIL_CHECK_MS));
+  }
+  spinner.stop();
+  return false;
+}
+
 export async function signup(options: {
-  email: string;
+  email?: string;
   firstName?: string;
   lastName?: string;
   phoneNumber?: string;
   env?: ApiEnvironment;
+  browser?: boolean;
   login?: boolean;
   json?: boolean;
 }): Promise<void> {
   if (options.env) {
     process.env.DM_ENV = options.env;
+  }
+
+  // With no email there is nothing to send: the browser signs the person up and hands the key back.
+  if (!options.email) {
+    if (options.json) {
+      console.error(chalk.red('Error: --json needs an email address: dm signup <email> --login --json'));
+      process.exit(1);
+    }
+    await login({ env: options.env, noBrowser: options.browser === false, signup: true });
+    return;
   }
 
   const spinner = createSpinner('Creating account...').start();
@@ -302,6 +335,13 @@ export async function signup(options: {
     console.log(chalk.yellow('Store this API key securely. It is shown once.'));
     console.log(chalk.dim(`Run ${chalk.cyan('dm login --key <api-key>')} to store it locally.`));
   }
+  // Someone at a terminal waits here for the emailed link. A script gets its answer straight away.
+  if (data.email_confirmation_required && options.login && process.stdout.isTTY) {
+    if (await waitForEmailLink(data.api_key, options.email)) {
+      await printWhatNext(data.api_key);
+      return;
+    }
+  }
   if (data.email_confirmation_required) {
     console.log(
       chalk.yellow(
@@ -310,7 +350,11 @@ export async function signup(options: {
     );
   }
   console.log(
-    chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
+    data.free_credits
+      ? chalk.green(
+          `This account has ${data.free_credits.credits.toLocaleString('en-US')} free credits for property and company records. No card needed.`
+        )
+      : chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
   );
   console.log();
 }

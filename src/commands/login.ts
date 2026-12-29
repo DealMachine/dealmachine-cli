@@ -16,6 +16,8 @@ interface LoginOptions {
   noBrowser?: boolean;
   key?: string;
   env?: 'local' | 'staging' | 'production';
+  /** The person has no account yet: the browser opens on the sign-up form and comes back here. */
+  signup?: boolean;
 }
 
 export async function login(options: LoginOptions): Promise<void> {
@@ -71,16 +73,29 @@ export async function login(options: LoginOptions): Promise<void> {
   }
 
   console.log('');
-  console.log(chalk.bold('To complete authentication:'));
+  console.log(
+    chalk.bold(
+      options.signup ? 'Create your account in the browser, then come back here:' : 'To complete authentication:'
+    )
+  );
   console.log('');
-  console.log(`  1. Visit: ${chalk.cyan(deviceCode.verification_uri)}`);
-  console.log(`  2. Enter code: ${chalk.bold.yellow(deviceCode.user_code)}`);
+  const browserUrl = options.signup
+    ? `${deviceCode.verification_uri_complete}&signup=1`
+    : deviceCode.verification_uri_complete;
+  if (options.signup) {
+    // The whole address, so someone on a machine with no browser can open it anywhere.
+    console.log(`  1. Open: ${chalk.cyan(browserUrl)}`);
+    console.log(`  2. Check that the page shows: ${chalk.bold.yellow(deviceCode.user_code)}`);
+  } else {
+    console.log(`  1. Visit: ${chalk.cyan(deviceCode.verification_uri)}`);
+    console.log(`  2. Enter code: ${chalk.bold.yellow(deviceCode.user_code)}`);
+  }
   console.log('');
 
   if (!options.noBrowser) {
     console.log(chalk.dim('Opening browser...'));
     try {
-      await open(deviceCode.verification_uri_complete);
+      await open(browserUrl);
     } catch {
       console.log(chalk.dim('(Could not open browser automatically)'));
     }
@@ -113,7 +128,7 @@ export async function login(options: LoginOptions): Promise<void> {
         console.log('');
         console.log(`  Organization: ${chalk.cyan(result.data.organization.name)}`);
         console.log('');
-        console.log(`Run ${chalk.cyan('dm whoami')} to verify your credentials.`);
+        await printWhatNext(result.data.api_key);
         return;
 
       case 'pending':
@@ -148,6 +163,24 @@ export async function login(options: LoginOptions): Promise<void> {
   pollSpinner.fail('Timed out');
   console.log(chalk.red('\nAuthentication timed out. Please try again.'));
   process.exit(1);
+}
+
+/** After connecting: the free credits this workspace has and a first command to try, or how to check the sign-in. */
+export async function printWhatNext(apiKey: string): Promise<void> {
+  const { freeCredits } = await verifyCredentials(apiKey);
+  if (!freeCredits) {
+    console.log(`Run ${chalk.cyan('dm whoami')} to verify your credentials.`);
+    return;
+  }
+  console.log(
+    chalk.green(
+      `You have ${freeCredits.remaining.toLocaleString('en-US')} free credits for property and company records. No card needed.`
+    )
+  );
+  console.log('');
+  console.log('Try one:');
+  console.log(`  ${chalk.cyan('dm enrich address "123 Main St, Austin, TX 78704"')}`);
+  console.log(chalk.dim('People, phones and emails need a plan. Run `dm usage` to see what is left.'));
 }
 
 /**

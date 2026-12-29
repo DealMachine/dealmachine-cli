@@ -134,6 +134,37 @@ describe('account and self-serve onboarding commands', () => {
     }
   });
 
+  it('waits at a terminal for the emailed link, then says which free credits the account has (APP-32112)', async () => {
+    const answer = (body: unknown, status = 200) => Response.json(body, { status });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(answer({
+        api_key: 'dm_sk_test_wait', key_id: 'key_wait', organization: { id: 42, name: 'Fixture', slug: 'fixture' },
+        email_confirmation_required: true, free_credits: { credits: 1000 }, message: 'Created',
+      }, 201))
+      .mockResolvedValueOnce(answer({ error: { code: 'email_confirmation_required' } }, 403))
+      .mockImplementation(async () => answer({ data: {
+        organization: { id: 42, name: 'Fixture' }, plan: { free_credits: { credits: 1000, remaining: 1000 } },
+      } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const terminal = process.stdout.isTTY;
+    process.stdout.isTTY = true;
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const done = signup({ email: 'fixture@example.test', login: true });
+      await vi.advanceTimersByTimeAsync(3000);
+      await done;
+    } finally {
+      vi.useRealTimers();
+      process.stdout.isTTY = terminal;
+    }
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).toContain('1,000 free credits for property and company records');
+    expect(output).toContain('dm enrich address');
+    expect(output).not.toContain('trial');
+    expect(output).not.toContain('dm_sk_test_wait');
+  });
+
   it('lists plans, previews checkout without creating it until --yes, and preserves payment-pending output', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     mockApiRequest.mockResolvedValue(catalog);

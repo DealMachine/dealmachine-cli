@@ -235,6 +235,9 @@ export async function apiRequest<T>(
         console.error(chalk.dim('  Or run `dm trial --open` to open the trial checkout in your browser.'));
         console.error(chalk.dim('  Run `dm plans` to compare monthly and annual options.'));
       }
+    } else if (error.error?.code === 'people_plan_required') {
+      console.error(chalk.dim('  Free credits pay for property and company records only.'));
+      console.error(chalk.dim('  Run `dm plans` to see plans that include people, phones and emails.'));
     } else if (response.status === 402 && error.error?.code === 'prospect_limit_reached') {
       const details = error.error?.details as
         | { limit?: number; used?: number; remaining?: number }
@@ -265,6 +268,9 @@ export async function apiRequest<T>(
         if (typeof details.activate_url === 'string') {
           console.error(chalk.cyan(`    Activate: ${details.activate_url}`));
         }
+      } else if (details.free_credits_used_up === true) {
+        console.error(chalk.cyan('  You have used your free credits. They do not renew.'));
+        console.error(chalk.dim('  Run `dm plans` to keep going with a plan.'));
       } else if (isMailWallet) {
         console.error(chalk.dim('  Add funds to your mail wallet in Billing settings before launching this mail campaign.'));
       } else if (trialActivation?.is_trialing) {

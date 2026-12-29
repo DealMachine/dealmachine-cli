@@ -36,7 +36,7 @@ Read [REFERENCE.md](REFERENCE.md) when you need the exact MCP Tool ID, CLI comma
 
 ## Start free
 
-Use `dealmachine_signup` for secure browser signup and OAuth connection. API and CLI customers can use `dm signup <email> --login` or `dm login`. Read `dealmachine_plans` or `dm plans --json` for live workspace prices, benefits and free allowances. A free account can discover fields and filters, count matches and request supported cost estimates without spending data credits. Counts do not award credits. Enrichment requires a subscription; `subscription_required` includes upgrade guidance. Other zero-credit operations may still require a paid plan.
+Use `dealmachine_signup` for secure browser signup and OAuth connection. API and CLI customers can use `dm signup` (opens the browser and comes back connected), `dm signup <email> --login` or `dm login`. When the account shows `plan.free_credits`, it has one-time credits for property and company records with no card; people data needs a plan. Read `dealmachine_plans` or `dm plans --json` for live workspace prices, benefits and free allowances. A free account can discover fields and filters, count matches and request supported cost estimates without spending data credits. Counts do not award credits. Enrichment requires a subscription; `subscription_required` includes upgrade guidance. Other zero-credit operations may still require a paid plan.
 
 ## Protect credits
 

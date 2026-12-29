@@ -261,7 +261,16 @@ dm agents permissions --json
 
 #### `dm signup`
 
-Create a public API account and receive an API key. With `--login`, the credential is saved locally and omitted from output (including JSON); use this form from an agent:
+Sign up in the browser and come back to the terminal connected. This is the form for a person at a terminal:
+
+```bash
+dm signup
+dm signup --no-browser   # Print the link to open somewhere else
+```
+
+The browser opens on the sign-up form, shows the code the terminal printed, and hands the key back when the person approves it. A new account may come with one-time free credits for property and company records, with no card. The terminal says so when it does. They do not renew, and people data needs a plan (`people_plan_required`).
+
+With an email address, the account is created from the terminal and receives an API key. With `--login`, someone at a terminal waits there until they open the emailed link, and the credential is saved locally and omitted from output (including JSON); use this form from an agent:
 
 ```bash
 dm signup developer@example.com --first-name Ada --last-name Lovelace --phone-number +15551234567
