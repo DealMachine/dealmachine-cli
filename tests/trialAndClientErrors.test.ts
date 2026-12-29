@@ -69,6 +69,27 @@ describe('CLI API client channel attribution & error hints', () => {
     expect(output).not.toContain('dm checkout --price-id');
   });
 
+  it('says what free credits pay for on people data, and offers a plan when they run out, not a trial or a sales call', async () => {
+    const refuse = async (status: number, error: Record<string, unknown>) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ error }, { status })));
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      vi.spyOn(process, 'exit').mockImplementation((() => { throw new Error('EXIT_1'); }) as never);
+      await expect(apiRequest('/properties/search')).rejects.toThrow('EXIT_1');
+      const output = errSpy.mock.calls.flat().join('\n');
+      errSpy.mockRestore();
+      return output;
+    };
+    const people = await refuse(403, { code: 'people_plan_required', message: 'People data needs a plan.' });
+    expect(people).toContain('property and company records only');
+    expect(people).toContain('dm plans');
+    expect(people).not.toContain('trial');
+    const spent = await refuse(402, {
+      code: 'export_limit_exceeded', message: 'Not enough credits.', details: { free_credits_used_up: true, required_credits: 5 },
+    });
+    expect(spent).toContain('used your free credits');
+    expect(spent).toContain('dm plans');
+  });
+
   it('prints only fix_payment_url on 403 subscription_required payment_failed', async () => {
     vi.stubGlobal(
       'fetch',

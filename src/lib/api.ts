@@ -131,6 +131,11 @@ export async function pollForToken(
   }
 }
 
+export interface FreeCredits {
+  credits: number;
+  remaining: number;
+}
+
 export async function verifyCredentials(apiKey: string): Promise<{
   valid: boolean;
   /** True when the API answered and refused the key (expired, revoked or unknown). */
@@ -138,6 +143,8 @@ export async function verifyCredentials(apiKey: string): Promise<{
   /** The key is real but off until the link emailed at signup is confirmed. */
   awaitingEmailConfirmation?: boolean;
   organization?: { id: number; name: string; slug?: string };
+  /** One-time credits from signing up, for property and company records only. */
+  freeCredits?: FreeCredits;
 }> {
   try {
     const response = await fetch(`${getApiBaseUrl()}/account`, {
@@ -163,7 +170,10 @@ export async function verifyCredentials(apiKey: string): Promise<{
     }
 
     const data = await response.json() as {
-      data?: { organization?: { id?: number; name?: string; slug?: string | null } };
+      data?: {
+        organization?: { id?: number; name?: string; slug?: string | null };
+        plan?: { free_credits?: FreeCredits };
+      };
     };
     const organization = data.data?.organization;
 
@@ -182,6 +192,7 @@ export async function verifyCredentials(apiKey: string): Promise<{
         name: organization.name,
         ...(organization.slug && { slug: organization.slug }),
       },
+      ...(data.data?.plan?.free_credits && { freeCredits: data.data.plan.free_credits }),
     };
   } catch {
     return { valid: false };

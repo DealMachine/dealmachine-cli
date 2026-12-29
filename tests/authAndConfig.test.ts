@@ -44,6 +44,7 @@ const {
 const { apiRequest, getApiKey } = await import('../src/lib/client.js');
 const { verifyCredentials } = await import('../src/lib/api.js');
 const { login } = await import('../src/commands/login.js');
+const { signup } = await import('../src/commands/onboarding.js');
 const { logout } = await import('../src/commands/logout.js');
 
 const CONFIG_DIR = path.join(home, '.dealmachine');
@@ -258,6 +259,35 @@ describe('multi-environment sign-in, logout, and key replacement (APP-22684)', (
     await login({ env: 'staging', noBrowser: true });
     expect(offlineFetch.mock.calls.some(([url]) => String(url).endsWith('/auth/device/code'))).toBe(false);
     expect(withEnv('staging', () => readConfig()?.apiKey)).toBe('dm_sk_test_device_staging');
+  });
+});
+
+describe('signing up from the terminal (APP-32112)', () => {
+  it('opens the browser on the sign-up form for the code it is waiting on, saves the key and says what is free', async () => {
+    const fetchMock = vi.fn(async (url: string | URL) => {
+      const path = String(url);
+      if (path.endsWith('/auth/device/code')) {
+        return Response.json({
+          device_code: 'device', user_code: 'ABCD-1234', expires_in: 600, interval: 0,
+          verification_uri: 'https://app.example.test/device/authorize',
+          verification_uri_complete: 'https://app.example.test/device/authorize?code=ABCD-1234',
+        });
+      }
+      if (path.endsWith('/auth/device/token')) {
+        return Response.json({ api_key: 'dm_sk_test_new', key_id: 'key_new', organization: { id: 9, name: 'New team', slug: 'new' } });
+      }
+      return Response.json({ data: { organization: { id: 9, name: 'New team' }, plan: { free_credits: { credits: 1000, remaining: 1000 } } } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await signup({ env: 'staging', browser: false });
+
+    const output = log.mock.calls.flat().join('\n');
+    expect(output).toContain('https://app.example.test/device/authorize?code=ABCD-1234&signup=1');
+    expect(output).toContain('1,000 free credits for property and company records');
+    expect(output).not.toContain('dm_sk_test_new');
+    expect(withEnv('staging', () => readConfig()?.apiKey)).toBe('dm_sk_test_new');
   });
 });
 
