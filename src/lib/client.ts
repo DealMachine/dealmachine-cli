@@ -114,7 +114,7 @@ export function getApiKey(): string {
     console.error(chalk.red(notSignedInMessage()));
     console.error(
       chalk.dim(
-        `Need a quick start? Run \`dm trial --open\` for a $1 3-day API trial (50 credits): ${buildCliTrialUrl('not_signed_in')}`
+        `New here? Run \`dm signup\` to make an account in your browser. No card needed.`
       )
     );
     process.exit(1);

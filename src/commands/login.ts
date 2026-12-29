@@ -172,6 +172,10 @@ export async function printWhatNext(apiKey: string): Promise<void> {
     console.log(`Run ${chalk.cyan('dm whoami')} to verify your credentials.`);
     return;
   }
+  if (freeCredits.remaining === 0) {
+    console.log('Your free credits are used up, and they do not renew. Counts still work. See plans with `dm plans`.');
+    return;
+  }
   console.log(
     chalk.green(
       `You have ${freeCredits.remaining.toLocaleString('en-US')} free credits for property and company records. No card needed.`

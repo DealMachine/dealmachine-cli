@@ -247,19 +247,21 @@ export async function trial(options: {
 const EMAIL_WAIT_MS = 10 * 60 * 1000;
 const EMAIL_CHECK_MS = 3000;
 
-/** Waits for the person to open the emailed link, which is what turns a new key on. */
-async function waitForEmailLink(apiKey: string, email: string): Promise<boolean> {
-  const spinner = createSpinner(`Open the link we emailed to ${email}. Waiting here...`).start();
+/** Waits for the person to open the emailed link. Answers whether the key works then, or null when they never did. */
+async function waitForEmailLink(apiKey: string): Promise<boolean | null> {
+  const spinner = createSpinner('Waiting here until your email is confirmed...').start();
   const until = Date.now() + EMAIL_WAIT_MS;
   while (Date.now() < until) {
-    if ((await verifyCredentials(apiKey)).valid) {
-      spinner.succeed('Email confirmed. Your key is on.');
-      return true;
+    const { valid, rejected, awaitingEmailConfirmation } = await verifyCredentials(apiKey);
+    // Refused for another reason means the link was opened and this account still needs a plan.
+    if (valid || (rejected && !awaitingEmailConfirmation)) {
+      spinner.succeed(valid ? 'Email confirmed. Your key is on.' : 'Email confirmed.');
+      return valid;
     }
     await new Promise((resolve) => setTimeout(resolve, EMAIL_CHECK_MS));
   }
   spinner.stop();
-  return false;
+  return null;
 }
 
 export async function signup(options: {
@@ -335,19 +337,19 @@ export async function signup(options: {
     console.log(chalk.yellow('Store this API key securely. It is shown once.'));
     console.log(chalk.dim(`Run ${chalk.cyan('dm login --key <api-key>')} to store it locally.`));
   }
-  // Someone at a terminal waits here for the emailed link. A script gets its answer straight away.
-  if (data.email_confirmation_required && options.login && process.stdout.isTTY) {
-    if (await waitForEmailLink(data.api_key, options.email)) {
+  // The API says whether the email went out and what to do when it did not.
+  if (data.email_confirmation_required) console.log(chalk.yellow(data.message));
+  // Someone at a terminal with free credits to use waits here for the emailed link. A script gets its answer straight away.
+  if (data.email_confirmation_required && data.free_credits && options.login && process.stdout.isTTY) {
+    const working = await waitForEmailLink(data.api_key);
+    if (working) {
       await printWhatNext(data.api_key);
       return;
     }
-  }
-  if (data.email_confirmation_required) {
-    console.log(
-      chalk.yellow(
-        `This key is off until you open the link we emailed to ${options.email} and confirm it.`
-      )
-    );
+    if (working === false) {
+      console.log(chalk.dim(`This account needs a plan. Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`));
+      return;
+    }
   }
   console.log(
     data.free_credits
@@ -379,7 +381,7 @@ export async function plans(options: {
 
   printHeader('Free API Access & $1 Trial');
   console.log('  Counts, supported cost estimates, field discovery and account access cost no data credits.');
-  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment requires a paid plan or trial.`);
+  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment needs a plan, a trial or free credits. See yours with dm usage.`);
   if (data.trial_offer) {
     console.log(
       `  ${chalk.green('API Trial:')} ${data.trial_offer.summary} — ${chalk.cyan(data.trial_offer.trial_url)}`
