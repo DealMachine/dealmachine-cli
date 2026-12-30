@@ -173,7 +173,7 @@ export async function printWhatNext(apiKey: string): Promise<void> {
     return;
   }
   if (freeCredits.remaining === 0) {
-    console.log('Your free credits are used up, and they do not renew. Counts still work. See plans with `dm plans`.');
+    console.log('Your free credits are used up, and they do not renew. Property counts still work. See plans with `dm plans`.');
     return;
   }
   console.log(
