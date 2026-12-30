@@ -13,7 +13,7 @@ import { refreshInBackgroundWhenStale } from './lib/updates.js';
 import { configGet, configSet, configPath } from './commands/config.js';
 import { isApiEnvironment } from './lib/config.js';
 import { account } from './commands/account.js';
-import { usage } from './commands/usage.js';
+import { usage, usageIndustries } from './commands/usage.js';
 import {
   agentsGuide,
   agentsInstallClaudeCode,
@@ -194,6 +194,14 @@ program
     '--env <environment>',
     'Use your sign-in for local, staging or production for this command (also DM_ENV)'
   )
+  .option(
+    '--usage-purpose <sentence>',
+    'What you are using the records for, required on free credits (also DM_USAGE_PURPOSE)'
+  )
+  .option(
+    '--usage-industry <id>',
+    'Your industry, such as real_estate_investing, required on free credits (also DM_USAGE_INDUSTRY)'
+  )
   .hook('preAction', (_program, action) => {
     // Every Command reads its environment from DM_ENV, so `--env` on any Command picks that
     // environment's saved sign-in and API (APP-22684).
@@ -202,6 +210,9 @@ program
       if (!isApiEnvironment(env)) program.error('--env must be local, staging or production.');
       process.env.DM_ENV = env;
     }
+    const { usagePurpose, usageIndustry } = program.opts();
+    if (usagePurpose !== undefined) process.env.DM_USAGE_PURPOSE = usagePurpose;
+    if (usageIndustry !== undefined) process.env.DM_USAGE_INDUSTRY = usageIndustry;
     if (!(action.name() === 'update' && action.parent === program)) refreshInBackgroundWhenStale();
   })
   .hook('postAction', async (_program, action) => {
@@ -594,7 +605,7 @@ Examples:
     await account(options);
   });
 
-program
+const usageCmd = program
   .command('usage')
   .description('Show credit usage for current billing cycle')
   .option('--json', 'Output as JSON')
@@ -607,6 +618,14 @@ Examples:
   )
   .action(async (options) => {
     await usage(options);
+  });
+
+usageCmd
+  .command('industries')
+  .description('List the industries for --usage-industry')
+  .option('--json', 'Output as JSON')
+  .action(async (_options, command) => {
+    await usageIndustries(command.optsWithGlobals());
   });
 
 // ============================================================================

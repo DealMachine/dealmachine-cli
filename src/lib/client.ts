@@ -2,6 +2,7 @@
  * Shared API client for authenticated CLI commands
  */
 
+import { usagePurposeFor } from './usagePurpose.js';
 import chalk from 'chalk';
 import { loginCommand, notSignedInMessage, readConfig, type ApiEnvironment } from './config.js';
 import { CLI_USER_AGENT } from '../version.js';
@@ -154,7 +155,10 @@ export async function apiRequest<T>(
     asResponse?: boolean;
   } = {}
 ): Promise<T> {
-  const { method = 'GET', body, query } = options;
+  const { method = 'GET' } = options;
+  const usage = usagePurposeFor(method, path);
+  const body = options.body && { ...options.body, ...usage };
+  const query = method === 'GET' ? { ...options.query, ...usage } : options.query;
   const apiUrl = getApiBaseUrl();
   const apiKey = getApiKey();
 
@@ -235,6 +239,11 @@ export async function apiRequest<T>(
         console.error(chalk.dim('  Or run `dm trial --open` to open the trial checkout in your browser.'));
         console.error(chalk.dim('  Run `dm plans` to compare monthly and annual options.'));
       }
+    } else if (error.error?.code === 'usage_purpose_required') {
+      console.error(
+        chalk.dim('  Add --usage-purpose "<what the records are for>" --usage-industry <id>, or set DM_USAGE_PURPOSE and DM_USAGE_INDUSTRY.')
+      );
+      console.error(chalk.dim('  Run `dm usage industries` to see the industries.'));
     } else if (error.error?.code === 'people_plan_required') {
       console.error(chalk.dim('  Free credits pay for property and company records only.'));
       console.error(chalk.dim('  Run `dm plans` to see plans that include people, phones and emails.'));
