@@ -12,6 +12,8 @@ import {
   SubscriptionRequiredError,
   type ApiError,
 } from '../lib/client.js';
+import { verifyCredentials } from '../lib/api.js';
+import { login, printWhatNext } from './login.js';
 import { readConfig, writeConfig, type ApiEnvironment } from '../lib/config.js';
 import { createSpinner, printHeader, printJson, printTable } from '../lib/output.js';
 import { CLI_USER_AGENT } from '../version.js';
@@ -24,6 +26,10 @@ interface SignupResponse {
     name: string;
     slug: string;
   };
+  /** True when the key is off until the link emailed to the address is used. */
+  email_confirmation_required?: boolean;
+  /** One-time credits for property records, when this account got them. */
+  free_credits?: { credits: number };
   message: string;
 }
 
@@ -238,17 +244,48 @@ export async function trial(options: {
   console.log();
 }
 
+const EMAIL_WAIT_MS = 10 * 60 * 1000;
+const EMAIL_CHECK_MS = 3000;
+
+/** Waits for the person to open the emailed link. Answers whether the key works then, or null when they never did. */
+async function waitForEmailLink(apiKey: string): Promise<boolean | null> {
+  const spinner = createSpinner('Waiting here until your email is confirmed...').start();
+  const until = Date.now() + EMAIL_WAIT_MS;
+  while (Date.now() < until) {
+    const { valid, rejected, awaitingEmailConfirmation } = await verifyCredentials(apiKey);
+    // Refused for another reason means the link was opened and this account still needs a plan.
+    if (valid || (rejected && !awaitingEmailConfirmation)) {
+      spinner.succeed(valid ? 'Email confirmed. Your key is on.' : 'Email confirmed.');
+      return valid;
+    }
+    await new Promise((resolve) => setTimeout(resolve, EMAIL_CHECK_MS));
+  }
+  spinner.stop();
+  return null;
+}
+
 export async function signup(options: {
-  email: string;
+  email?: string;
   firstName?: string;
   lastName?: string;
   phoneNumber?: string;
   env?: ApiEnvironment;
+  browser?: boolean;
   login?: boolean;
   json?: boolean;
 }): Promise<void> {
   if (options.env) {
     process.env.DM_ENV = options.env;
+  }
+
+  // With no email there is nothing to send: the browser signs the person up and hands the key back.
+  if (!options.email) {
+    if (options.json) {
+      console.error(chalk.red('Error: --json needs an email address: dm signup <email> --login --json'));
+      process.exit(1);
+    }
+    await login({ env: options.env, noBrowser: options.browser === false, signup: true });
+    return;
   }
 
   const spinner = createSpinner('Creating account...').start();
@@ -294,8 +331,26 @@ export async function signup(options: {
     console.log(chalk.yellow('Store this API key securely. It is shown once.'));
     console.log(chalk.dim(`Run ${chalk.cyan('dm login --key <api-key>')} to store it locally.`));
   }
+  // The API says whether the email went out and what to do when it did not.
+  if (data.email_confirmation_required) console.log(chalk.yellow(data.message));
+  // Someone at a terminal with free credits to use waits here for the emailed link. A script gets its answer straight away.
+  if (data.email_confirmation_required && data.free_credits && options.login && process.stdout.isTTY) {
+    const working = await waitForEmailLink(data.api_key);
+    if (working) {
+      await printWhatNext(data.api_key);
+      return;
+    }
+    if (working === false) {
+      console.log(chalk.dim(`This account needs a plan. Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`));
+      return;
+    }
+  }
   console.log(
-    chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
+    data.free_credits
+      ? chalk.green(
+          `This account has ${data.free_credits.credits.toLocaleString('en-US')} free credits for property records. No card needed.`
+        )
+      : chalk.dim(`Start the $1 for 3 days API trial (50 credits): ${chalk.cyan(buildCliTrialUrl('signup'))}`)
   );
   console.log();
 }
@@ -320,7 +375,7 @@ export async function plans(options: {
 
   printHeader('Free API Access & $1 Trial');
   console.log('  Counts, supported cost estimates, field discovery and account access cost no data credits.');
-  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment requires a paid plan or trial.`);
+  console.log(`  Starter data credits: ${data.free_tier.enrichment_credit_cap}. Enrichment needs a plan, a trial or free credits. See yours with dm usage.`);
   if (data.trial_offer) {
     console.log(
       `  ${chalk.green('API Trial:')} ${data.trial_offer.summary} — ${chalk.cyan(data.trial_offer.trial_url)}`

@@ -10,6 +10,8 @@ interface UsageResponse {
   plan: {
     name: string;
     is_paid: boolean;
+    /** One-time credits from signing up. They have no billing cycle. */
+    free_credits?: { credits: number; remaining: number };
   };
   billing_cycle: {
     start: string;
@@ -50,7 +52,9 @@ export async function usage(options: { json?: boolean }): Promise<void> {
     `  ${chalk.cyan('Plan:')}         ${data.plan.name}${data.plan.is_paid ? '' : chalk.dim(' (free)')}`
   );
   console.log(
-    `  ${chalk.cyan('Cycle:')}        ${fmtDate(data.billing_cycle.start)} to ${fmtDate(data.billing_cycle.end)}`
+    data.plan.free_credits
+      ? `  ${chalk.cyan('Covers:')}       property records. One time, they do not renew`
+      : `  ${chalk.cyan('Cycle:')}        ${fmtDate(data.billing_cycle.start)} to ${fmtDate(data.billing_cycle.end)}`
   );
   console.log();
   console.log(

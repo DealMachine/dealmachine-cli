@@ -355,5 +355,17 @@ describe('lists, exports, filters, usage, and phone display', () => {
     expect(rendered).toContain('Remaining:    500');
     expect(rendered).toContain('Monthly left: 200');
     expect(rendered).toContain('Extra left:   300');
+
+    // Free credits from signing up have no billing cycle to show (APP-32112).
+    mockApiRequest.mockResolvedValueOnce({
+      plan: { name: 'Free property data', is_paid: false, free_credits: { credits: 1000, remaining: 988 } },
+      billing_cycle: { start: '2020-01-01T00:00:00.000Z', end: '2099-01-01T00:00:00.000Z' },
+      credits: { included: 1000, used: 12, remaining: 988, overage: 0, breakdown: { properties: 12, people: 0, companies: 0 } },
+    });
+    const finishFree = captureLog();
+    await usage({});
+    const free = finishFree();
+    expect(free).toContain('they do not renew');
+    expect(free).not.toContain('Cycle:');
   });
 });
