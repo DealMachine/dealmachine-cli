@@ -116,9 +116,9 @@ Ask one focused question only when a missing detail would materially change the 
 - Look filters up with `dealmachine_company_filters` or `dm companies filters`, and count for free with `count_only` or `--count-only` first.
 - A company is 1 people credit and each contact is 1 more. Quote before you spend, and read contacts only for the companies the user picked.
 
-### Custom Query (needs a plan with custom agent access)
+### Custom Query
 
-- No standard plan includes it today. On `custom_query_plan_required`, do not retry: give the user the link to book a call with sales (https://book.dealmachine.com/sales/call), use ordinary search where filters can answer, and ask what they want it for so you can send it once as `access_reason`.
+- Works on a plan or on free credits. Free credits pay for property and company records. On `people_plan_required`, do not retry: say that a query reading people needs a plan, and offer the same question about properties or companies.
 - When your connected MCP server exposes `dealmachine_query_reference`, `dealmachine_query_sql_validate`, and `dealmachine_query_sql`, use them for analytical counts, grouped breakdowns, rankings, OR-across-filter counts, cross-dataset joins, and custom-column pulls.
 - Follow [CUSTOM_QUERY.md](CUSTOM_QUERY.md) (or load the MCP `custom-query` prompt, or run `dm agents skill custom-query`) for verified investor field mappings, fixed-list label lookups, select-only pitfalls, location rules, joins, and credit-safe execution.
 

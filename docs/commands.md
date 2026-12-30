@@ -1462,7 +1462,7 @@ Tasks on deals need Deals. Without it, `dm tasks list` leaves deal tasks out, an
 
 ### Query Commands
 
-Ask questions of property, people and company data in one line of text. Running a query needs a plan with custom agent access, and no standard plan includes it today: [book a call with sales](https://book.dealmachine.com/sales/call). Add `--access-reason "..."` to tell the team what you want it for. `reference`, `schema` and `validate` work without it, for workspaces on DealMachine's newer property data. Counts and grouped counts are free. A query that returns records, or adds up a value, is quoted until you pass `--yes`.
+Ask questions of property, people and company data in one line of text. Works on a plan or on free credits, which pay for properties and companies; a query that reads people needs a plan. Each property a query returns costs one property credit, as in a search. For workspaces on DealMachine's newer property data. Counts and grouped counts are free. A query that returns records, or adds up a value, is quoted until you pass `--yes`.
 
 ```bash
 dm query reference --dataset properties --search equity
@@ -1485,7 +1485,7 @@ dm query sql -f query.sql --yes --json
 
 ### Companies Commands
 
-Search and look up companies and the people behind them. For paid workspaces on DealMachine's newer property data; `dm account --json` shows `features.companies`. A company is 1 people data credit and each contact is 1 more. Commands that spend credits are quoted until you pass `--yes`.
+Search and look up companies and the people behind them. Works on a plan or on free credits, for workspaces on DealMachine's newer property data; `dm account --json` shows `features.companies`. A company is 1 people data credit and each contact is 1 more. Commands that spend credits are quoted until you pass `--yes`.
 
 ```bash
 dm companies filters --search revenue

@@ -4,7 +4,7 @@
  */
 
 const RECORD_POSTS =
-  /^\/(properties\/(search|ids|export)|people\/(search|ids|export)|companies\/(search|enrich|export)|enrichment\/[^/]+|comps(\/rentals)?)$/;
+  /^\/(properties\/(search|ids|export)|people\/(search|ids|export)|companies\/(search|enrich|export)|enrichment\/[^/]+|comps(\/rentals)?|query(\/sql)?)$/;
 const RECORD_READS = /^\/(properties\/[^/]+|people\/[^/]+|companies\/co_[^/]+(\/contacts)?)$/;
 
 export interface UsageAnswers {

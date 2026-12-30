@@ -37,6 +37,8 @@ describe('what records are used for (APP-32677)', () => {
     expect(search.body).toMatchObject(ANSWERS);
     const lookup = await run('properties', 'get', 'prop_1', '--json');
     expect(Object.fromEntries(lookup.url.searchParams)).toMatchObject(ANSWERS);
+    const query = await run('query', 'sql', 'SELECT properties.dm_property_id FROM properties', '--json', '--yes');
+    expect(query.body).toMatchObject(ANSWERS);
     const count = await run('properties', 'count', '--body', '{"filters":[]}', '--json');
     expect(count.body).not.toHaveProperty('usage_purpose');
     const usage = await run('usage', 'industries', '--json');
