@@ -30,6 +30,16 @@ beforeEach(() => {
 });
 
 describe('Custom Query and company Commands', () => {
+  it('says who can run a query on each Command that runs one', () => {
+    const program = new Command();
+    registerQueryCommands(program);
+    const query = program.commands.find((command) => command.name() === 'query')!;
+    for (const name of ['sql', 'run'])
+      expect(query.commands.find((command) => command.name() === name)!.description(), name).toContain(
+        'Works on a plan or on free credits; reading people needs a plan.'
+      );
+  });
+
   it('shows what records cost until --yes', async () => {
     await run('query', 'sql', ROWS);
     await run('companies', 'get', 'co_123', '--include-people');

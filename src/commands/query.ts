@@ -80,7 +80,7 @@ Examples:
     );
   query
     .command('run')
-    .description('Run a bounded JSON query. Records are quoted until --yes.')
+    .description('Run a bounded JSON query. Works on a plan or on free credits; reading people needs a plan. Records are quoted until --yes.')
     .option('--body <json>', 'Structured query JSON')
     .option('-f, --file <path>', 'Read query JSON from a file or - for stdin')
     .option('--estimate-cost', 'Estimate credits without returning records')
@@ -93,7 +93,7 @@ Examples:
   query
     .command('sql [text]')
     .description(
-      'Run query-language text (SELECT ... FROM properties|people|companies [WITHIN ...] ...). Records are quoted until --yes.'
+      'Run query-language text (SELECT ... FROM properties|people|companies [WITHIN ...] ...). Works on a plan or on free credits; reading people needs a plan. Records are quoted until --yes.'
     )
     .option('-f, --file <path>', 'Read the query text from a file or - for stdin')
     .option('--estimate-cost', 'Estimate credits without returning records')
