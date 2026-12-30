@@ -4,6 +4,8 @@ Maintainers: [agent instructions](AGENTS.md), [development](docs/development.md)
 
 DealMachine CLI (`dm`) -- property intelligence from the command line.
 
+**Try it free:** `npm install -g dealmachine`, then `dm signup`. Your browser opens, you sign up, and the terminal carries on connected. A workspace that has never had a plan gets 1,000 one-time credits for property records, with no card. People records, phones and emails need a plan.
+
 A standalone Commander.js CLI that talks to the DealMachine REST API. Provides Commands for authentication, property and people research, enrichment, lists, prospects, tags, webhooks, mail and developer utilities. Compiles to ESM JavaScript via `tsc`.
 
 This package has **zero** `@dealmachine/*` dependencies -- it is a self-contained binary that communicates exclusively through the public API.
@@ -291,9 +293,10 @@ dm agents permissions --json
 
 #### `dm signup`
 
-Create a public API account and receive an API key. With `--login`, the credential is saved locally and omitted from output (including JSON); use this form from an agent:
+Create an account. With no email, it opens your browser, you sign up there and the terminal comes back connected. With an email, it returns an API key that turns on once you open the link we email you. With `--login`, the credential is saved locally and omitted from output (including JSON); use this form from an agent:
 
 ```bash
+dm signup
 dm signup developer@example.com --first-name Ada --last-name Lovelace --phone-number +15551234567
 dm signup developer@example.com --login
 ```

@@ -388,12 +388,13 @@ Examples:
 
 program
   .command('signup')
-  .description('Create a public API account and receive an API key')
-  .argument('<email>', 'Email address for the new account')
+  .description('Create a DealMachine account in your browser and connect this terminal')
+  .argument('[email]', 'Create the account from here instead, for this email address')
   .option('--first-name <name>', 'First name')
   .option('--last-name <name>', 'Last name')
   .option('--phone-number <phone-number>', 'Phone number in E.164 format, if required')
-  .option('--login', 'Store the returned API key for the CLI')
+  .option('--no-browser', 'Print the sign-up link instead of opening it')
+  .option('--login', 'With an email: store the returned API key for the CLI')
   .option('--json', 'Output as JSON')
   .option(
     '--env <environment>',
@@ -403,11 +404,12 @@ program
     'after',
     `
 Examples:
+  dm signup                      Sign up in the browser and come back connected
   dm signup ada@example.com --first-name Ada --last-name Lovelace --phone-number +15551234567
   dm signup ada@example.com --login
   dm signup ada@example.com --env staging --json`
   )
-  .action(async (email: string, options) => {
+  .action(async (email: string | undefined, options) => {
     await signup({ ...options, email });
   });
 
