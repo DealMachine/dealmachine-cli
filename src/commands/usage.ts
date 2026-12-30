@@ -7,6 +7,8 @@ import { apiRequest } from '../lib/client.js';
 import { printHeader, printJson } from '../lib/output.js';
 
 interface UsageResponse {
+  /** Whether records must come with a reason, and the industries to pick from. */
+  usage_purpose?: { required: boolean; industries: Array<{ id: string; name: string }> };
   plan: {
     name: string;
     is_paid: boolean;
@@ -88,4 +90,19 @@ function fmtDate(iso: string): string {
     day: 'numeric',
     year: 'numeric',
   });
+}
+
+/** The options for --usage-industry, which come with the usage answer. */
+export async function usageIndustries(options: { json?: boolean }): Promise<void> {
+  const { usage_purpose: asked } = await apiRequest<UsageResponse>('/usage');
+  if (options.json) {
+    printJson(asked ?? { required: false, industries: [] });
+    return;
+  }
+  if (!asked) {
+    console.log('DealMachine is not asking what records are for right now.');
+    return;
+  }
+  printHeader('Usage industries');
+  for (const { id, name } of asked.industries) console.log(`  ${id.padEnd(26)}${name}`);
 }
