@@ -5,6 +5,7 @@ vi.mock('../src/lib/config.js', async (original) => ({
   readConfig: () => ({ apiKey: 'dm_sk_test_123', apiEnvironment: 'staging' }),
 }));
 
+import { printWhatNext } from '../src/commands/login.js';
 import { program } from '../src/index.js';
 
 const GIVEN = ['--usage-purpose', 'Finding vacant houses in Tulsa', '--usage-industry', 'real_estate_investing'];
@@ -36,9 +37,20 @@ describe('what records are used for (APP-32677)', () => {
     expect(search.body).toMatchObject(ANSWERS);
     const lookup = await run('properties', 'get', 'prop_1', '--json');
     expect(Object.fromEntries(lookup.url.searchParams)).toMatchObject(ANSWERS);
+    const count = await run('properties', 'count', '--body', '{"filters":[]}', '--json');
+    expect(count.body).not.toHaveProperty('usage_purpose');
     const usage = await run('usage', 'industries', '--json');
     expect(usage.url.pathname).toBe('/v1/usage');
     expect(usage.url.search).toBe('');
+  });
+
+  it('suggests a first command that free credits accept', async () => {
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ data: { organization: { id: 1, name: 'Test' }, plan: { free_credits: { credits: 1000, remaining: 1000 } } } })
+    );
+    await printWhatNext('dm_sk_test_123');
+    const printed = vi.mocked(console.log).mock.calls.join('\n');
+    expect(printed).toMatch(/dm enrich address .*--usage-purpose ".+" --usage-industry personal/);
   });
 
   it('says how to answer when the API asks', async () => {

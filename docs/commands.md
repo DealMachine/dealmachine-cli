@@ -189,6 +189,13 @@ The CLI checks these environment variables for API URL resolution (in priority o
 
 `--env` on a Command sets `DM_ENV` for that run. `DM_ENV` also chooses which saved sign-in a Command uses. If neither is set, the CLI uses the environment you signed in to or chose most recently, then your only sign-in, then `production`.
 
+The answers free credits need for commands that return records. A command's own `--usage-purpose` and `--usage-industry` come first.
+
+| Variable            | Purpose                                     | Example                              |
+| ------------------- | ------------------------------------------- | ------------------------------------ |
+| `DM_USAGE_PURPOSE`  | What the records are for, in one sentence   | `Finding vacant houses in Tulsa`     |
+| `DM_USAGE_INDUSTRY` | Your industry, from `dm usage industries`   | `real_estate_investing`              |
+
 ### API Environments
 
 | Environment  | URL                                         |
@@ -451,6 +458,7 @@ Show credit usage for the current billing cycle.
 ```bash
 dm usage           # Human-readable table
 dm usage --json    # Machine-readable JSON
+dm usage industries # Options for --usage-industry
 ```
 
 Output:

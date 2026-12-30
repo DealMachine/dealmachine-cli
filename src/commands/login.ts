@@ -183,7 +183,8 @@ export async function printWhatNext(apiKey: string): Promise<void> {
   );
   console.log('');
   console.log('Try one:');
-  console.log(`  ${chalk.cyan('dm enrich address "123 Main St, Austin, TX 78704"')}`);
+  console.log(`  ${chalk.cyan('dm enrich address "123 Main St, Austin, TX 78704" --usage-purpose "Trying DealMachine on a house I know" --usage-industry personal')}`);
+  console.log(chalk.dim('Free credits ask what records are for. Put your own reason in, and run `dm usage industries` for the industries.'));
   console.log(chalk.dim('People, phones and emails need a plan. Run `dm usage` to see what is left.'));
 }
 

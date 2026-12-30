@@ -157,8 +157,8 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { method = 'GET' } = options;
   const usage = usagePurposeFor(method, path);
-  const body = options.body && { ...options.body, ...usage };
-  const query = method === 'GET' ? { ...options.query, ...usage } : options.query;
+  const body = options.body && { ...usage, ...options.body };
+  const query = method === 'GET' ? { ...usage, ...options.query } : options.query;
   const apiUrl = getApiBaseUrl();
   const apiKey = getApiKey();
 
