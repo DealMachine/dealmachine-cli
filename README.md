@@ -4,7 +4,7 @@ Maintainers: [agent instructions](AGENTS.md), [development](docs/development.md)
 
 DealMachine CLI (`dm`) -- property intelligence from the command line.
 
-**Try it free:** `npm install -g dealmachine`, then `dm signup`. Your browser opens, you sign up, and the terminal carries on connected. A workspace that has never had a plan gets 1,000 one-time credits for property records, with no card. People records, phones and emails need a plan.
+**New here?** `npm install -g dealmachine`, then `dm signup`. Your browser opens, you sign up, and the terminal carries on connected.
 
 A standalone Commander.js CLI that talks to the DealMachine REST API. Provides Commands for authentication, property and people research, enrichment, lists, prospects, tags, webhooks, mail and developer utilities. Compiles to ESM JavaScript via `tsc`.
 
