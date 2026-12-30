@@ -1,6 +1,6 @@
 {
   "name": "@dealmachine/cli",
-  "version": "0.5.15",
+  "version": "0.5.16",
   "description": "DealMachine CLI for property intelligence, people lookup, and enrichment through the public API",
   "author": "DealMachine",
   "license": "MIT",
